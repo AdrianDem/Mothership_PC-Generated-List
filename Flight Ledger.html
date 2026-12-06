@@ -166,7 +166,7 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.1</small></div></div>
+  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.2</small></div></div>
   <nav id="nav"></nav>
   <div class="locale" id="locale"></div>
 </aside>
@@ -182,6 +182,7 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 const STRESS_LIMIT = 20;
 
 const words = {
+  creditsRange:"Целое число от 0 до 999,999,999|A whole number from 0 to 999,999,999",
   stressCurrent:"Текущий стресс|Current Stress", stressLimit:"Предел стресса|Stress limit", panicDieResult:"Результат d20|d20 result",
 crew:"Экипаж|Crew", dice:"Кости|Dice", reference:"Справочник|Reference", offline:"Локальный журнал персонажей|Local character ledger",
 intro:"Создавайте персонажей Mothership 1e и ведите их между игровыми сессиями. Данные хранятся в этом браузере.|Create Mothership 1e characters and track them between sessions. Data is saved in this browser.",
@@ -456,6 +457,10 @@ const option=(key,label=key,selected)=>`<option value="${esc(key)}"${selected===
 const bilingualOptions=(entries,selected)=>entries.map(([key,pair])=>option(key,bi(pair),selected)).join("");
 const input=(key,value="",type="text",extra="")=>`<label>${t(key)}<input name="${key}" value="${esc(value)}" type="${type}" ${extra}></label>`;
 const number=(key,value,min=0,max=999999999)=>input(key,value,"number",`min="${min}" max="${max}" step="1" required`);
+const creditFormatter=new Intl.NumberFormat("en-US");
+const formatCredits=value=>creditFormatter.format(value);
+const creditInput=value=>input("credits",formatCredits(value),"text",
+  `inputmode="numeric" pattern="[0-9]{1,3}(,[0-9]{3}){0,2}" required title="${esc(t("creditsRange"))}"`);
 const textarea=(key,value)=>`<label>${t(key)}<textarea name="${key}" maxlength="40000">${esc(value)}</textarea></label>`;
 const panel=(key,body)=>`<section class="panel"><h2>${t(key)}</h2>${body}</section>`;
 const modes=["normal","advantage","disadvantage"];
@@ -561,7 +566,7 @@ function renderGear(c) {
       <small>${t("ammo")} · ${item.ammo}</small></div><div class="actions">${button("−","ammo",item.id+":-1","",`aria-label="${t("ammo")} −1"`)}
       ${button("+","ammo",item.id+":1","",`aria-label="${t("ammo")} +1"`)}${button("edit","item",item.id)}</div></div>${desc?`<p>${esc(desc)}</p>`:""}</article>`;
   }).join("");
-  main.insertAdjacentHTML("beforeend",panel("personalGear",`<div class="title-line"><strong>${t("credits")} · ${c.credits}</strong>
+  main.insertAdjacentHTML("beforeend",panel("personalGear",`<div class="title-line"><strong>${t("credits")} · ${formatCredits(c.credits)}</strong>
     ${button("custom","item","","primary")}</div><div class="list">${carried||`<p class="muted">${t("noGear")}</p>`}</div>`)+
     panel("catalog",`<input type="search" id="catalog-search" aria-label="${t("itemSearch")}" placeholder="${t("itemSearch")}" value="${esc(catalogQuery)}">
     <div class="list" id="catalog-list"></div>`));
@@ -573,7 +578,7 @@ function renderCatalog() {
   const query=catalogQuery.trim().toLowerCase();
   list.innerHTML=Object.entries(items).filter(([,item])=>item[0].toLowerCase().includes(query)).map(([key,item])=>{
     const [label,kind,price,description]=item;
-    return `<article><div class="title-line"><div><h3>${bi(label)}</h3><small>${t(kind)} · ${price===null?t("noPrice"):price+" "+t("credits").toLowerCase()}</small></div>
+    return `<article><div class="title-line"><div><h3>${bi(label)}</h3><small>${t(kind)} · ${price===null?t("noPrice"):formatCredits(price)+" "+t("credits").toLowerCase()}</small></div>
     <div class="actions">${button("acquire","acquire",key)}${price===null?"":button("buy","buy",key)}</div></div><p>${bi(description)}</p></article>`;
   }).join("")||`<p>${t("noGearFound")}</p>`;
 }
@@ -1180,7 +1185,7 @@ function characterPdfSections(c) {
     {title:t("stats"),grid:values(attributes.slice(0,4).map(key=>[key,c.stats[key]]))},
     {title:t("saves"),grid:values(attributes.slice(4).map(key=>[key,c.stats[key]]))},
     {title:t("numbers"),grid:values([["health",c.health+"/"+c.maxHealth],["wounds",c.wounds+"/"+c.maxWounds],
-      ["stressCurrent",c.stress],["minStress",c.minStress],["stressLimit",STRESS_LIMIT],["armor",c.armor],["credits",c.credits]])},
+      ["stressCurrent",c.stress],["minStress",c.minStress],["stressLimit",STRESS_LIMIT],["armor",c.armor],["credits",formatCredits(c.credits)]])},
     {title:t("trauma"),lines:[bi(classes[c.role].trauma)]},
     {title:t("skills"),lines:c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus)},
     {title:t("gear"),lines:c.gear.map(item=>{
@@ -1447,6 +1452,25 @@ function readStressFields(record,data) {
   record.minStress=n(data.get("minStress"),0,STRESS_LIMIT);
   record.stress=n(data.get("stressCurrent"),record.minStress,STRESS_LIMIT);
 }
+function readCredits(data) {
+  return n(String(data.get("credits")).replace(/,/g,""));
+}
+function formatCreditField(field) {
+  const before=field.value;
+  if(!/^[0-9,   ]*$/u.test(before))return;
+  const digits=before.replace(/[^0-9]/g,"");
+  if(digits.length>9)return;
+  const formatted=digits ? formatCredits(Number(digits)) : "";
+  if(formatted===before)return;
+  const trailingDigits=before.slice(field.selectionStart).replace(/[^0-9]/g,"").length;
+  let index=formatted.length;
+  for(let left=trailingDigits;left>0&&index>0;) {
+    if(formatted[--index]!==",")left--;
+  }
+  if(formatted[index-1]===",")index--;
+  field.value=formatted;
+  field.setSelectionRange(index,index);
+}
 let draft=null;
 function setupCharacter(custom=false) {
   const role=classKeys[0], stat=attributes[0];
@@ -1466,14 +1490,14 @@ function setupCharacter(custom=false) {
 function reviewCharacter(c,custom) {
   const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
     ${nameField(c.name)}<div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}
-    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${number("credits",c.credits)}${stressFields(c)}</div>
+    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${creditInput(c.credits)}${stressFields(c)}</div>
     ${custom?"":`<p><strong>${t("skillsDefault")}</strong> · ${c.skills.map(key=>bi(skills[key].name)).join(", ")}</p>
     <p><strong>${t("basicGear")}</strong> · ${c.gear.map(itemName).join(", ")}</p>`}`;
   modalForm(t("setup"),formBody,async data=>{
     c.name=String(data.get("name")).trim();
     for(const key of attributes) c.stats[key]=n(data.get(key),0,999);
     c.maxHealth=n(data.get("maxHealth"),1,999); c.health=c.maxHealth;
-    c.maxWounds=n(data.get("maxWounds"),0,999); c.credits=n(data.get("credits"));
+    c.maxWounds=n(data.get("maxWounds"),0,999); c.credits=readCredits(data);
     readStressFields(c,data);
     if(!c.name) c.generatedName=generateName();
     await openNew(c);
@@ -1517,7 +1541,7 @@ function editDetails() {
     <label>${t("status")}<select name="status">${statuses.map(key=>option(key,key,c.status)).join("")}</select></label>
     ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}
     ${stressFields(c)}${number("score",c.score)}
-    ${number("armor",c.armor)}${number("credits",c.credits)}</div><div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}</div>
+    ${number("armor",c.armor)}${creditInput(c.credits)}</div><div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}</div>
     <p class="muted">${t("portraitHelp")}</p><div class="actions">${button("portrait","portrait")}${c.portrait?button("clearPortrait","clearPortrait"):""}</div>`,
     async data=>{
       await changeCharacter(record=>{
@@ -1529,7 +1553,8 @@ function editDetails() {
         record.maxHealth=n(data.get("maxHealth"),1,999);record.health=Math.min(record.health,record.maxHealth);
         record.maxWounds=n(data.get("maxWounds"),0,999);record.wounds=Math.min(record.wounds,record.maxWounds);
         readStressFields(record,data);
-        for(const key of ["credits","score","armor"])record[key]=n(data.get(key));
+        record.credits=readCredits(data);
+        for(const key of ["score","armor"])record[key]=n(data.get(key));
         for(const key of attributes)record.stats[key]=n(data.get(key),0,999);
       });
     },button("duplicate","duplicate")+button("remove","delete","","danger"));
@@ -1584,7 +1609,7 @@ function printCharacter() {
   ${line("player",c.player)}${line("pronouns",c.pronouns)}<h2>${t("stats")} / ${t("saves")}</h2><div class="print-grid">
   ${attributes.map(key=>line(key,c.stats[key])).join("")}</div><h2>${t("numbers")}</h2><div class="print-grid">
   ${line("health",c.health+"/"+c.maxHealth)}${line("wounds",c.wounds+"/"+c.maxWounds)}${line("stress",c.stress+" / "+t("minStress")+" "+c.minStress)}
-  ${line("armor",c.armor)}${line("credits",c.credits)}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
+  ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
   <h2>${t("skills")}</h2><p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
   ${c.gear.map(item=>`<p>${esc(itemName(item))} ×${item.qty}${item.ammo?" · "+t("ammo")+" "+item.ammo:""}</p>`).join("")}
   ${line("conditions",c.conditions)}${line("training",c.training)}${line("trinket",c.trinket||(c.trinketPair?bi(c.trinketPair):""))}
@@ -1832,6 +1857,7 @@ document.addEventListener("change",async event=>{
 });
 document.addEventListener("input",event=>{
   const el=event.target;
+  if(el.name==="credits")formatCreditField(el);
   if(el.id==="crew-search"){
     search=el.value;crewPage=[null];listRequest++;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadCrew,140);

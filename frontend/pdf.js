@@ -5,7 +5,7 @@ function characterPdfSections(c) {
     {title:t("stats"),grid:values(attributes.slice(0,4).map(key=>[key,c.stats[key]]))},
     {title:t("saves"),grid:values(attributes.slice(4).map(key=>[key,c.stats[key]]))},
     {title:t("numbers"),grid:values([["health",c.health+"/"+c.maxHealth],["wounds",c.wounds+"/"+c.maxWounds],
-      ["stressCurrent",c.stress],["minStress",c.minStress],["stressLimit",STRESS_LIMIT],["armor",c.armor],["credits",c.credits]])},
+      ["stressCurrent",c.stress],["minStress",c.minStress],["stressLimit",STRESS_LIMIT],["armor",c.armor],["credits",formatCredits(c.credits)]])},
     {title:t("trauma"),lines:[bi(classes[c.role].trauma)]},
     {title:t("skills"),lines:c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus)},
     {title:t("gear"),lines:c.gear.map(item=>{

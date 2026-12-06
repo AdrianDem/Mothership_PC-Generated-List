@@ -3,6 +3,7 @@
 const STRESS_LIMIT = 20;
 
 const words = {
+  creditsRange:"Целое число от 0 до 999,999,999|A whole number from 0 to 999,999,999",
   stressCurrent:"Текущий стресс|Current Stress", stressLimit:"Предел стресса|Stress limit", panicDieResult:"Результат d20|d20 result",
 crew:"Экипаж|Crew", dice:"Кости|Dice", reference:"Справочник|Reference", offline:"Локальный журнал персонажей|Local character ledger",
 intro:"Создавайте персонажей Mothership 1e и ведите их между игровыми сессиями. Данные хранятся в этом браузере.|Create Mothership 1e characters and track them between sessions. Data is saved in this browser.",

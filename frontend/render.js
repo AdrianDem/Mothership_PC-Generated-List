@@ -12,6 +12,10 @@ const option=(key,label=key,selected)=>`<option value="${esc(key)}"${selected===
 const bilingualOptions=(entries,selected)=>entries.map(([key,pair])=>option(key,bi(pair),selected)).join("");
 const input=(key,value="",type="text",extra="")=>`<label>${t(key)}<input name="${key}" value="${esc(value)}" type="${type}" ${extra}></label>`;
 const number=(key,value,min=0,max=999999999)=>input(key,value,"number",`min="${min}" max="${max}" step="1" required`);
+const creditFormatter=new Intl.NumberFormat("en-US");
+const formatCredits=value=>creditFormatter.format(value);
+const creditInput=value=>input("credits",formatCredits(value),"text",
+  `inputmode="numeric" pattern="[0-9]{1,3}(,[0-9]{3}){0,2}" required title="${esc(t("creditsRange"))}"`);
 const textarea=(key,value)=>`<label>${t(key)}<textarea name="${key}" maxlength="40000">${esc(value)}</textarea></label>`;
 const panel=(key,body)=>`<section class="panel"><h2>${t(key)}</h2>${body}</section>`;
 const modes=["normal","advantage","disadvantage"];
@@ -117,7 +121,7 @@ function renderGear(c) {
       <small>${t("ammo")} · ${item.ammo}</small></div><div class="actions">${button("−","ammo",item.id+":-1","",`aria-label="${t("ammo")} −1"`)}
       ${button("+","ammo",item.id+":1","",`aria-label="${t("ammo")} +1"`)}${button("edit","item",item.id)}</div></div>${desc?`<p>${esc(desc)}</p>`:""}</article>`;
   }).join("");
-  main.insertAdjacentHTML("beforeend",panel("personalGear",`<div class="title-line"><strong>${t("credits")} · ${c.credits}</strong>
+  main.insertAdjacentHTML("beforeend",panel("personalGear",`<div class="title-line"><strong>${t("credits")} · ${formatCredits(c.credits)}</strong>
     ${button("custom","item","","primary")}</div><div class="list">${carried||`<p class="muted">${t("noGear")}</p>`}</div>`)+
     panel("catalog",`<input type="search" id="catalog-search" aria-label="${t("itemSearch")}" placeholder="${t("itemSearch")}" value="${esc(catalogQuery)}">
     <div class="list" id="catalog-list"></div>`));
@@ -129,7 +133,7 @@ function renderCatalog() {
   const query=catalogQuery.trim().toLowerCase();
   list.innerHTML=Object.entries(items).filter(([,item])=>item[0].toLowerCase().includes(query)).map(([key,item])=>{
     const [label,kind,price,description]=item;
-    return `<article><div class="title-line"><div><h3>${bi(label)}</h3><small>${t(kind)} · ${price===null?t("noPrice"):price+" "+t("credits").toLowerCase()}</small></div>
+    return `<article><div class="title-line"><div><h3>${bi(label)}</h3><small>${t(kind)} · ${price===null?t("noPrice"):formatCredits(price)+" "+t("credits").toLowerCase()}</small></div>
     <div class="actions">${button("acquire","acquire",key)}${price===null?"":button("buy","buy",key)}</div></div><p>${bi(description)}</p></article>`;
   }).join("")||`<p>${t("noGearFound")}</p>`;
 }
