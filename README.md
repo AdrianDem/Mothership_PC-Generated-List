@@ -48,6 +48,10 @@ sudo pacman -U ./flight-ledger-1.0.1-1-x86_64.pkg.tar.zst
 
 Персонажи и карты хранятся в данных браузера. Для переноса используйте экспорт JSON для персонажей и код для карт.
 
+## Подпись Windows
+
+[Code signing policy](CODE_SIGNING.md) описывает подготовленную интеграцию с SignPath Foundation и хранение данных.
+
 ## Лицензия и источники
 
 Исходный код распространяется по [лицензии MIT](LICENSE). Встроенный шрифт DejaVu Sans распространяется отдельно по [своей лицензии](FONT-LICENSE.txt).
@@ -105,6 +109,10 @@ Run `node frontend/build.mjs` to assemble the standalone `Flight Ledger.html` fr
 In **Maps**, you can draw a location on a grid, upload a floor plan, and place tokens. **Map code** creates a snapshot you can share. Players can use **Load map from code** to open it on another device. Generate a new code after making changes to the map.
 
 Characters and maps are stored in your browser. To move them between devices, export characters as JSON and share maps by code.
+
+## Windows code signing
+
+See the [Code signing policy](CODE_SIGNING.md) for the planned SignPath Foundation signing process and privacy information.
 
 ## License and sources
 

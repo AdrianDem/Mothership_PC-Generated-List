@@ -41,3 +41,14 @@ On Windows, make the certificate and its private key available in the current us
 ```
 
 The script verifies the signer and timestamp on both the application and the installer before printing the installer path. Signing establishes the publisher identity. SmartScreen can still warn while the file or publisher gains reputation.
+
+## SignPath Foundation release signing
+
+1. The repository owner submits the [SignPath Foundation application](https://signpath.org/apply) and confirms the required authentication and approval settings.
+2. In the approved SignPath project, connect GitHub.com and this repository. Add the artifact configuration [windows-nsis-v1.xml](signpath/windows-nsis-v1.xml) under slug `windows-nsis-v1`. The configuration declares the required `version` parameter. Select a signing policy that requires manual approval.
+3. Set GitHub Actions repository variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, and `SIGNPATH_POLICY_SLUG`. Store the submitter token in the GitHub Actions secret `SIGNPATH_API_TOKEN`.
+4. The Windows release job builds the NSIS installer, submits the GitHub-hosted artifact, and waits for approval. It publishes only the returned `setup.exe` after verification.
+
+Application details: **Flight Ledger**, MIT license. [Public source repository](https://github.com/AdrianDem/Mothership_PC-Generated-List) · [Existing Windows release](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.1) · [Code signing policy](../CODE_SIGNING.md).
+
+This workflow signs the outer Windows installer. The certificate flow for signing the installer payload can be extended separately when required by the signing provider.
