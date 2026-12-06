@@ -1503,6 +1503,19 @@ function reviewCharacter(c,custom) {
     await openNew(c);
   },custom?"":button("reroll","reroll","","",`data-role="${c.role}"`),"create");
   connectStressFields();
+  for(const field of modal.querySelectorAll('input[type="number"], input[name="credits"]')) {
+    field.addEventListener("focus",()=>{
+      if(field.value!=="0")return;
+      // An untouched zero still counts as zero when submitting from this field.
+      field.required=false;
+      field.value="";
+    });
+    field.addEventListener("blur",()=>{
+      if(field.required)return;
+      if(field.value===""&&!field.validity.badInput)field.value="0";
+      field.required=true;
+    });
+  }
 }
 async function openNew(record) {
   await persist(record,false);
