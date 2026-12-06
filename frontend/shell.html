@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#111719">
+<title>Flight Ledger · Mothership 1e</title>
+<style>
+:root{color-scheme:dark;--base:#111719;--panel:#192225;--deep:#131b1d;--line:#354347;--text:#e9f1ed;--muted:#a3b4b1;--accent:#d4fc86;--danger:#ffaaa3;--mono:ui-monospace,Consolas,monospace;font:15px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--base);color:var(--text);min-height:100vh}
+button,input,textarea,select{font:inherit}
+button,input,textarea,select,a{-webkit-tap-highlight-color:transparent}
+button{color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;min-height:42px;padding:8px 13px;font-weight:650}
+button:hover{border-color:var(--accent)}
+button:disabled{opacity:.42;cursor:default}
+button.primary{color:#172013;background:var(--accent);border-color:var(--accent)}
+button.danger{color:var(--danger)}
+a{color:var(--accent);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+input,textarea,select{width:100%;min-width:0;background:var(--deep);color:inherit;border:1px solid var(--line);border-radius:7px;padding:9px 11px;min-height:42px}
+input[type=checkbox]{width:1.05rem;min-height:auto;accent-color:var(--accent)}
+textarea{resize:vertical;min-height:78px}
+label{display:grid;gap:5px;color:var(--muted);font-size:.9rem;align-content:start}
+label.check{display:flex;align-items:center;gap:8px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(2rem,4vw,3.8rem);line-height:1;letter-spacing:-.06em;overflow-wrap:anywhere}
+h2{font-size:1.24rem;line-height:1.25}
+h3{font-size:1rem}
+small,.muted{color:var(--muted)}
+.no-margin{margin:0}
+.shell{max-width:1450px;margin:auto;display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+.side{border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;gap:28px;position:sticky;top:0;height:100dvh;background:var(--deep)}
+.brand{display:flex;gap:10px;align-items:center}
+.brand b{display:block;letter-spacing:.01em;font-size:1.08rem}
+.brand small{display:block;font:11px var(--mono);letter-spacing:.075em}
+.mark{min-width:34px;width:34px;height:34px;border:1px solid var(--accent);border-radius:10px;display:grid;place-items:center;color:var(--accent);font:20px var(--mono)}
+.side nav{display:grid;gap:7px}
+.side nav button{text-align:left;background:transparent;border-color:transparent}
+.side nav button:hover,.side nav button[aria-current=page]{border-color:var(--line);background:var(--panel)}
+.side nav button[aria-current=page]{color:var(--accent)}
+.locale{margin-top:auto;display:flex;gap:7px}
+.locale button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.main{min-width:0;padding:36px clamp(18px,4vw,60px) 65px;display:grid;align-content:start;gap:22px}
+.hero,.panel,.row,.empty{border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.hero{padding:clamp(22px,4vw,48px);display:grid;gap:18px;justify-items:start;position:relative;overflow:hidden;isolation:isolate}
+.hero>*{position:relative;z-index:1}
+.hero p{max-width:55ch;color:var(--muted)}
+.hero.orbit:before,.hero.orbit:after{content:"";position:absolute;z-index:0;pointer-events:none;border:1px solid #d4fc8633;width:295px;height:200px;border-radius:50%;right:-18px;top:-35px;transform:rotate(-30deg);box-shadow:0 0 0 20px #111719,0 0 0 21px #d4fc8628,0 0 0 46px #111719,0 0 0 47px #d4fc861b}
+.hero.orbit:after{width:47px;height:47px;right:120px;top:43px;background:#d4fc86;opacity:.32;box-shadow:none}
+.eyebrow{font:12px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+.panel,.empty{padding:18px;display:grid;align-content:start;gap:14px}
+.empty{padding:32px;text-align:center;justify-items:center;border-style:dashed}
+.row{padding:13px 15px;display:flex;align-items:center;gap:13px;min-width:0;text-align:left;width:100%}
+.row+.row{margin-top:7px}
+.rowText{flex:1;min-width:0;overflow-wrap:anywhere}
+.rowText strong,.rowText small{display:block}
+.avatar{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:10px;overflow:hidden;background:var(--deep);color:var(--accent);font:1rem var(--mono);border:1px solid var(--line)}
+.avatar.large{width:66px;height:66px;font-size:1.25rem}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.actions,.toolbar,.profile-head,.title-line,.stepper{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.toolbar>*{flex:1 1 155px}
+.toolbar>input{flex-grow:3}
+.profile-head,.title-line{justify-content:space-between}
+.profile-head>div:first-child{min-width:0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button[aria-selected=true]{border-color:var(--accent);color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:11px}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.stat{display:grid;gap:5px;text-align:left;background:var(--deep);padding:13px;min-width:0}
+.stat b,.counter output{font:1.8rem var(--mono)}
+.counter{padding:13px;background:var(--deep);border:1px solid var(--line);border-radius:10px;display:grid;gap:8px}
+.stepper{gap:7px;flex-wrap:nowrap}
+.stepper button{min-width:42px}
+.output{padding:12px 0;font:clamp(1.7rem,5vw,3rem) var(--mono);color:var(--accent);overflow-wrap:anywhere}
+.list{display:grid;gap:8px}
+.list article{padding:12px;background:var(--deep);border:1px solid var(--line);border-radius:9px;overflow-wrap:anywhere}
+.list article p{margin-block:5px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(560px,calc(100% - 24px));max-height:calc(100% - 24px)}
+dialog::backdrop{background:#050a0bd9}
+dialog form{display:grid;gap:14px}
+#notice{position:fixed;bottom:15px;right:15px;z-index:4;max-width:min(440px,calc(100% - 30px));border-radius:9px;padding:12px 16px;background:var(--accent);color:#152013;box-shadow:0 6px 12px #0005}
+#notice[hidden],#print-sheet{display:none}
+@media(max-width:720px){.shell{grid-template-columns:1fr}.side{position:sticky;z-index:2;height:auto;display:grid;grid-template-columns:1fr auto;gap:10px;padding:10px 14px;border:0;border-bottom:1px solid var(--line)}.side nav{grid-column:1/-1;grid-row:2;display:flex}.side nav button{flex:1;text-align:center;padding:5px;font-size:.88rem}.locale{margin:0}.locale button{min-height:34px;padding:4px 9px}.main{padding-top:18px}.hero.orbit:before,.hero.orbit:after{opacity:.45}}
+@media print{body{background:white;color:black;font:11pt/1.4 sans-serif}.shell,dialog,#notice{display:none!important}#print-sheet{display:block}.print-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#print-sheet h1{font-size:25pt}#print-sheet h2{margin-top:14px}#print-sheet p{white-space:pre-wrap;overflow-wrap:anywhere}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="side">
+  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E</small></div></div>
+  <nav id="nav"></nav>
+  <div class="locale" id="locale"></div>
+</aside>
+<main id="main" class="main"></main>
+</div>
+<dialog id="dialog"></dialog>
+<div id="notice" role="status" hidden></div>
+<section id="print-sheet"></section>
+<input type="file" id="picker" hidden>
+<script>
+/*__SCRIPTS__*/
+</script>
+</body>
+</html>

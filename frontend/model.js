@@ -1,0 +1,198 @@
+const $ = selector => document.querySelector(selector);
+let language = "ru";
+try { if (localStorage.getItem("flight-ledger-lang") === "en") language = "en"; } catch {}
+const bi = pair => {
+  const [ru,en]=pair.split("|");
+  return language==="en"?(en||ru):ru;
+};
+const t = key => Object.hasOwn(words,key) ? bi(words[key]) : key;
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+const die = sides => 1+Math.floor(Math.random()*sides);
+const d100 = () => die(100)-1;
+const two = () => die(10)+die(10);
+const clamp = (n,min,max) => Math.min(max,Math.max(min,n));
+const str = (v,max=40000) => typeof v === "string" ? v.slice(0,max) : "";
+const n = (value,min=0,max=999999999) => clamp(Math.floor(Number(value)||0),min,max);
+const own = (obj,key) => typeof key === "string" && Object.hasOwn(obj,key);
+const classKeys = Object.keys(classes);
+const statuses = ["active","retired","dead"];
+const uuid = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,"0")).join("-");
+const newItem = (key="",qty=1) => ({id:uuid(),key,name:"",desc:"",qty,ammo:items[key]?.[4]||0,price:items[key]?.[2]??0});
+const itemName = item => item.name || (own(items,item.key) ? bi(items[item.key][0]) : t("unnamed"));
+const nameOf = c => c.name || (c.generatedName ? bi(c.generatedName) : t("unnamed"));
+const givenNames=["Ада|Ada","Ника|Nika","Мина|Mina","Исак|Isak","Инес|Ines","Лео|Leo","Рэй|Ray","Сэм|Sam",
+  "Кира|Kira","Морган|Morgan","Лина|Lina","Ноа|Noa","Юн|Yun","Дара|Dara","Эллис|Ellis","Эмиль|Emil",
+  "Алекс|Alex","Робин|Robin","Мира|Mira","Иво|Ivo","Арин|Arin","Лус|Luz","Найл|Niall","Кай|Kai"];
+const familyNames=["Чен|Chen","Рейес|Reyes","Восс|Voss","Чо|Cho","Сото|Soto","Накамура|Nakamura","Окафор|Okafor","Вега|Vega",
+  "Новак|Novak","Бек|Beck","Сингх|Singh","Хаддад|Haddad","Мартен|Martin","Квон|Kwon","Дюран|Durand","Сильва|Silva",
+  "Волков|Volkov","Ибраим|Ibrahim","Коваль|Koval","Росси|Rossi","Грей|Gray","Салазар|Salazar","Парк|Park","Сато|Sato"];
+function generateName(previous="") {
+  let pair;
+  do {
+    const [ruFirst,enFirst]=pick(givenNames).split("|"), [ruLast,enLast]=pick(familyNames).split("|");
+    pair=ruFirst+" "+ruLast+"|"+enFirst+" "+enLast;
+  } while(bi(pair)===previous);
+  return pair;
+}
+
+function startingSkills(role) {
+  const skillSet = [...classes[role].base];
+  if (role === "scientist") {
+    const chain = pick([["Computers","Hacking","Artificial Intelligence"],["Zoology","Ecology","Exobiology"],
+      ["Industrial Equipment","Mechanical Repair","Engineering"],["Chemistry","Pharmacology","Surgery"]]);
+    skillSet.push(...chain);
+  }
+  if (role === "teamster") {
+    skillSet.push("Mechanical Repair");
+  }
+  const trained = Object.keys(skills).filter(key => skills[key].tier === 0 && !skillSet.includes(key));
+  const count = ["marine","android"].includes(role) ? 2 : 1;
+  for (let i=0;i<count;i++) skillSet.push(trained.splice(die(trained.length)-1,1)[0]);
+  return skillSet;
+}
+
+function draftCharacter(role, boost, custom=false) {
+  const cls = classes[role];
+  const stats = Object.fromEntries(attributes.map((key,index) => {
+    const value = custom ? 0 : (index < 4 ? 25 : 10)+two()+(cls.mods[key]||0)+(boost===key ? cls.choice||0 : 0);
+    return [key,value];
+  }));
+  const health = custom ? 10 : 10+die(10);
+  return {id:uuid(),updated:Date.now(),name:"",generatedName:"",portrait:"",role,status:"active",stats,health,maxHealth:health,
+    wounds:0,maxWounds:cls.wounds,stress:2,minStress:2,armor:custom ? 0 : items[cls.gear[0]][5],credits:custom ? 0 : two()*10,score:0,
+    pronouns:"",player:"",notes:"",conditions:"",training:"",trinket:"",patch:"",trinketPair:custom?"":pick(signature.trinket),
+    patchPair:custom?"":pick(signature.patch),skills:custom ? [] : startingSkills(role),
+    gear:custom ? [] : cls.gear.map(key => newItem(key,key==="stim"?5:key==="patchkit"?3:1)),history:[]};
+}
+
+function normalize(v) {
+  if (!v || typeof v !== "object" || !own(classes,v.role) || !v.stats || typeof v.stats !== "object") throw Error("record");
+  const c = {id:uuid(),updated:Date.now(),role:v.role,status:statuses.includes(v.status)?v.status:"active"};
+  for (const key of ["name","player","pronouns","generatedName","trinket","patch","trinketPair","patchPair"]) c[key]=str(v[key],240);
+  for (const key of ["notes","conditions","training"]) c[key]=str(v[key]);
+  c.portrait = /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(v.portrait||"") ? str(v.portrait,250000) : "";
+  c.stats=Object.fromEntries(attributes.map(key=>[key,n(v.stats[key],0,999)]));
+  c.maxHealth=n(v.maxHealth,1,999);
+  c.health=n(v.health,0,c.maxHealth);
+  c.maxWounds=n(v.maxWounds,0,999);
+  c.wounds=n(v.wounds,0,c.maxWounds);
+  c.minStress=n(v.minStress,0,20);
+  c.stress=n(v.stress,c.minStress,20);
+  for (const key of ["armor","credits","score"]) c[key]=n(v[key]);
+  c.skills=Array.isArray(v.skills) ? [...new Set(v.skills.filter(key=>own(skills,key)))] : [];
+  c.gear=Array.isArray(v.gear) ? v.gear.filter(item=>item&&typeof item==="object").map(item=>({
+    id:uuid(),key:own(items,item.key)?item.key:"",name:str(item.name,240),desc:str(item.desc,4000),
+    qty:n(item.qty,1),price:n(item.price),ammo:n(item.ammo),damageFormula:str(item.damageFormula,40)
+  })) : [];
+  c.history=Array.isArray(v.history) ? v.history.slice(0,40).filter(row=>row&&typeof row==="object").map(row=>({
+    label:str(row.label,200), mode:str(row.mode,24), result:str(row.result,64), detail:str(row.detail,2000), target:Number.isFinite(row.target)?row.target:null,
+    outcome:str(row.outcome,32),terms:Array.isArray(row.terms)?row.terms.slice(0,2).map(value=>n(value,1,20)):[]
+  })) : [];
+  return c;
+}
+
+const db = new Promise((resolve,reject) => {
+  try {
+    const req=indexedDB.open("flight-ledger-1e",1);
+    req.onupgradeneeded=()=>{
+      req.result.createObjectStore("crew",{keyPath:"id"});
+      const listing=req.result.createObjectStore("listing",{keyPath:"id"});
+      listing.createIndex("recent",["updated","id"]);
+    };
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+    req.onblocked=()=>reject(new Error("blocked"));
+  } catch (error) { reject(error); }
+});
+
+async function readRecord(store,key) {
+  const base=await db;
+  return new Promise((resolve,reject)=>{
+    const req=base.transaction(store).objectStore(store).get(key);
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
+}
+
+async function writeRecords(records, deletedId) {
+  const base=await db;
+  return new Promise((resolve,reject)=>{
+    const tx=base.transaction(["crew","listing"],"readwrite");
+    tx.oncomplete=resolve;
+    tx.onabort=()=>reject(tx.error);
+    const full=tx.objectStore("crew"), listing=tx.objectStore("listing");
+    if (deletedId) { full.delete(deletedId); listing.delete(deletedId); }
+    for (const record of records) {
+      full.put(record);
+      const {id,updated,role,status,name,generatedName,score}=record;
+      listing.put({id,updated,role,status,name,generatedName,score});
+    }
+  });
+}
+
+const pageSize=24;
+async function readPage(start, search, status) {
+  const base=await db;
+  return new Promise((resolve,reject)=>{
+    const range=start ? IDBKeyRange.upperBound(start,true) : null;
+    const req=base.transaction("listing").objectStore("listing").index("recent").openCursor(range,"prev");
+    const rows=[];
+    req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{
+      const cursor=req.result;
+      if (!cursor) { resolve({rows,next:null}); return; }
+      const c=cursor.value;
+      const haystack=(c.name+" "+c.generatedName+" "+classes[c.role].name).toLowerCase();
+      if ((!status||status===c.status)&&haystack.includes(search)) {
+        if (rows.length===pageSize) { resolve({rows,next:[rows.at(-1).updated,rows.at(-1).id]}); return; }
+        rows.push(c);
+      }
+      cursor.continue();
+    };
+  });
+}
+
+async function readBackup() {
+  const base=await db;
+  return new Promise((resolve,reject)=>{
+    const req=base.transaction("crew").objectStore("crew").getAll();
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
+}
+
+function diceExpression(raw, mode) {
+  const form=raw.trim().toLowerCase().replace(/\s/g,"").replace(/к/g,"d");
+  const match=/^(\d{0,3})d(\d{1,4})([+-]\d{1,5})?$/.exec(form);
+  if (!match) return null;
+  const count=Number(match[1]||1),sides=Number(match[2]),offset=Number(match[3]||0);
+  if (count<1||count>100||sides<2||sides>1000) return null;
+  const roll=()=>{
+    const faces=Array.from({length:count},()=>sides===100?d100():die(sides));
+    return {faces,total:faces.reduce((sum,value)=>sum+value,offset)};
+  };
+  const sets=mode==="normal"?[roll()]:[roll(),roll()];
+  const ranked=sets.map(set=>set.total);
+  const best=sets[mode==="disadvantage" ? ranked.indexOf(Math.min(...ranked)) : ranked.indexOf(Math.max(...ranked))];
+  return {label:form,mode,result:String(best.total),detail:sets.map(set=>set.faces.join(" + ")+(offset?" "+(offset>0?"+":"−")+" "+Math.abs(offset):"")+" = "+set.total).join(" / "),target:null};
+}
+
+const checkRank=(value,target)=>{
+  if(value===0) return 3;
+  const crit=value%11===0;
+  if(value>=90||value>=target) return crit?0:1;
+  return crit?3:2;
+};
+const pairRoll=(roll,mode,rank)=>{
+  const rolls=mode==="normal"?[roll()]:[roll(),roll()];
+  const values=rolls.map(rank);
+  const index=values.indexOf(mode==="disadvantage"?Math.min(...values):Math.max(...values));
+  return {rolls, selected:rolls[index]};
+};
+function makeCheck(key, target, mode) {
+  const panic=key==="panic";
+  const {rolls,selected}=pairRoll(panic?()=>die(20):d100,mode,panic?v=>v:v=>checkRank(v,target)*100-v);
+  const outcome=panic?(selected>target?"panicClear":"panicHit"):["criticalFailure","failure","success","criticalSuccess"][checkRank(selected,target)];
+  const format=value=>String(value).padStart(2,"0");
+  return {label:key, mode, result:format(selected), detail:rolls.map(format).join(" / "),target,outcome};
+}

@@ -24,7 +24,11 @@ sudo pacman -U ./flight-ledger-1.0.0-1-x86_64.pkg.tar.zst
 2. Откройте скачанный HTML-файл в современном браузере.
 3. Выберите **RU / EN** и откройте нужный раздел.
 
-Исполняемый файл одновременно является исходным кодом. HTML, CSS и JavaScript находятся в одном файле, который можно открыть в текстовом редакторе и изменить. Для запуска сборка не требуется.
+## Исходный код
+
+[Скачать ZIP с исходниками](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/download/app-v1.0.0/flight-ledger-1.0.0-source.zip). Код интерфейса находится в [frontend/](frontend), настольная оболочка и настройки сборки Windows, Linux и macOS — в [desktop/](desktop), рецепт Arch Linux — в [PKGBUILD](packaging/arch/PKGBUILD).
+
+Команда `node frontend/build.mjs` собирает автономный `Flight Ledger.html` из исходных файлов. Готовый HTML тоже содержит весь код браузерной версии.
 
 ## Экипаж и броски
 
@@ -74,7 +78,11 @@ Open Flight Ledger from the application menu or run `flight-ledger`.
 2. Open the downloaded HTML file in a modern browser.
 3. Use **RU / EN** to choose your language, then open the section you need.
 
-The HTML file is also the source code. It contains the HTML, CSS, and JavaScript in one file that you can edit in any text editor. No build step is required.
+## Source code
+
+[Download the source ZIP](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/download/app-v1.0.0/flight-ledger-1.0.0-source.zip). The interface is in [frontend/](frontend), the desktop wrapper and the Windows, Linux, and macOS build files are in [desktop/](desktop), and the Arch Linux recipe is in [PKGBUILD](packaging/arch/PKGBUILD).
+
+Run `node frontend/build.mjs` to assemble the standalone `Flight Ledger.html` from its source files. The generated HTML also contains all of the browser edition's code.
 
 ## Crew and dice
 

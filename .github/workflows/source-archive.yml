@@ -1,0 +1,41 @@
+name: Publish source archive
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/source-archive.yml"
+      - "frontend/**"
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Verify the shipped HTML matches its editable source
+        run: node frontend/build.mjs --check
+
+      - name: Publish the source ZIP
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(node -p "require('./desktop/package.json').version")"
+          archive="flight-ledger-$version-source.zip"
+          git archive --format=zip --prefix="Flight-Ledger-$version/" --output="$archive" HEAD
+          unzip -tq "$archive"
+          unzip -Z1 "$archive" | grep -Fx "Flight-Ledger-$version/frontend/app.js"
+          unzip -Z1 "$archive" | grep -Fx "Flight-Ledger-$version/desktop/src-tauri/src/main.rs"
+          unzip -Z1 "$archive" | grep -Fx "Flight-Ledger-$version/packaging/arch/PKGBUILD"
+          sha256sum "$archive"
+          gh release upload "app-v$version" "$archive" --repo "$GITHUB_REPOSITORY"
