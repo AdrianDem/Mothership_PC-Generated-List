@@ -1,0 +1,44 @@
+# Maintainer: AdrianDem
+pkgname=flight-ledger
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Offline character sheets, dice, and maps for Mothership 1e'
+arch=('x86_64')
+url='https://github.com/AdrianDem/Mothership_PC-Generated-List'
+license=('MIT')
+depends=('glibc' 'gtk3' 'webkit2gtk-4.1' 'hicolor-icon-theme' 'xdg-utils')
+makedepends=('git' 'rust' 'nodejs' 'npm')
+options=('!debug')
+_commit='33e5d7ba63088e68ea16d5e5c622e4b9d9572f49'
+source=("$pkgname::git+$url.git#commit=$_commit")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/$pkgname/desktop"
+  export CARGO_TARGET_DIR="$srcdir/flight-ledger-target"
+  npm install --no-audit --no-fund
+  npm run tauri icon -- icon.png
+  npm run tauri build -- --no-bundle --target x86_64-unknown-linux-gnu
+}
+
+package() {
+  cd "$srcdir/$pkgname"
+  install -Dm755 "$srcdir/flight-ledger-target/x86_64-unknown-linux-gnu/release/flight-ledger" \
+    "$pkgdir/usr/bin/flight-ledger"
+  install -Dm644 desktop/icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/flight-ledger.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 FONT-LICENSE.txt "$pkgdir/usr/share/licenses/$pkgname/FONT-LICENSE.txt"
+
+  install -d "$pkgdir/usr/share/applications"
+  cat > "$pkgdir/usr/share/applications/com.adriandem.flightledger.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Flight Ledger
+Comment=Offline character sheets, dice, and maps for Mothership 1e
+Comment[ru]=Листы персонажей, кости и карты Mothership 1e
+Exec=flight-ledger
+Icon=flight-ledger
+Terminal=false
+Categories=Game;
+DESKTOP
+}

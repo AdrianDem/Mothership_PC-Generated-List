@@ -8,6 +8,16 @@ Flight Ledger — неофициальное приложение с откры�
 
 Данные настольного приложения хранятся отдельно от браузера. Переносите старые листы через JSON, а карты — через код. Инструкции для сборки из исходников есть в [desktop/README.md](desktop/README.md).
 
+### Arch Linux x86_64
+
+Скачайте `flight-ledger-1.0.0-1-x86_64.pkg.tar.zst` со [страницы релиза](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.0) и установите его через pacman.
+
+```sh
+sudo pacman -U ./flight-ledger-1.0.0-1-x86_64.pkg.tar.zst
+```
+
+После установки откройте Flight Ledger из меню приложений или выполните `flight-ledger`.
+
 ## Запуск в браузере
 
 1. [Скачайте Flight Ledger.html](https://raw.githubusercontent.com/AdrianDem/Mothership_PC-Generated-List/main/Flight%20Ledger.html) через кнопку загрузки или сохраните файл по ссылке.
@@ -47,6 +57,16 @@ Flight Ledger is an unofficial, open-source companion app for the Mothership 1e 
 Installers are published on [GitHub Releases](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases). Use the `setup.exe` installer on Windows x64, a `.deb` or `.AppImage` on Linux x64, or the universal `.dmg` on an Intel or Apple Silicon Mac. The app opens in its own window and uses system save dialogs. You can run it without an account.
 
 The desktop app and browser edition have separate local storage. Transfer existing characters through JSON and maps through map codes. See [desktop/README.md](desktop/README.md) to build from source.
+
+### Arch Linux x86_64
+
+Download `flight-ledger-1.0.0-1-x86_64.pkg.tar.zst` from the [release page](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.0) and install it with pacman.
+
+```sh
+sudo pacman -U ./flight-ledger-1.0.0-1-x86_64.pkg.tar.zst
+```
+
+Open Flight Ledger from the application menu or run `flight-ledger`.
 
 ## Browser edition
 

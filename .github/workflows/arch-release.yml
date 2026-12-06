@@ -1,0 +1,63 @@
+name: Build Arch Linux package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/arch-release.yml"
+      - "packaging/arch/PKGBUILD"
+
+concurrency:
+  group: flight-ledger-arch-release
+  cancel-in-progress: false
+
+jobs:
+  arch:
+    name: Arch Linux x86_64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build and verify the pacman package in Arch Linux
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/flight-ledger-arch"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/packaging/arch/PKGBUILD:/input/PKGBUILD:ro" \
+            -v "$RUNNER_TEMP/flight-ledger-arch:/out" \
+            archlinux:base-devel bash -euo pipefail -c '
+              pacman -Syu --noconfirm --needed git rust nodejs npm webkit2gtk-4.1 gtk3 \
+                hicolor-icon-theme xdg-utils desktop-file-utils
+              useradd --create-home builder
+              install -Dm644 -o builder -g builder /input/PKGBUILD /home/builder/PKGBUILD
+              runuser -u builder -- bash -c "cd /home/builder && makepkg --noconfirm"
+              packages=(/home/builder/flight-ledger-*.pkg.tar.zst)
+              test "${#packages[@]}" -eq 1
+              pacman -Qip "${packages[0]}"
+              pacman -U --noconfirm "${packages[0]}"
+              pacman -Q flight-ledger
+              desktop-file-validate /usr/share/applications/com.adriandem.flightledger.desktop
+              ldd /usr/bin/flight-ledger | tee /tmp/flight-ledger-ldd
+              ! grep -F "not found" /tmp/flight-ledger-ldd
+              install -m644 "${packages[0]}" /out/
+            '
+
+      - name: Publish the verified Arch package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          packages=("$RUNNER_TEMP"/flight-ledger-arch/flight-ledger-*.pkg.tar.zst)
+          test "${#packages[@]}" -eq 1
+          filename="${packages[0]##*/}"
+          version="${filename#flight-ledger-}"
+          version="${version%%-*}"
+          sha256sum "${packages[0]}"
+          gh release upload "app-v$version" "${packages[0]}" --repo "$GITHUB_REPOSITORY"
+          gh release view "app-v$version" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq ".assets[] | select(.name == \"$filename\") | .url"
