@@ -11,11 +11,34 @@ on:
       - "VERSION"
 
 concurrency:
-  group: desktop-release
+  group: flight-ledger-release
   cancel-in-progress: false
 
 jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Create the versioned release before packaging
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(cat VERSION)"
+          tag="app-v$version"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" \
+              --title "Flight Ledger $version" \
+              --notes "See the README for install instructions and supported platforms."
+          fi
+
   package:
+    needs: prepare-release
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     permissions:
@@ -86,4 +109,3 @@ jobs:
     permissions:
       contents: write
     uses: ./.github/workflows/source-archive.yml
-
