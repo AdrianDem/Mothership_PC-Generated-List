@@ -68,8 +68,8 @@ def build(args):
         classes = stage / "classes"
         classes.mkdir()
         sources = list((ANDROID / "src").rglob("*.java"))
-        run("javac", "-source", "8", "-target", "8", "-encoding", "UTF-8",
-            "-bootclasspath", api, "-d", classes, *sources)
+        run("javac", "--release", "8", "-encoding", "UTF-8",
+            "-classpath", api, "-d", classes, *sources)
         jar = stage / "classes.jar"
         with zipfile.ZipFile(jar, "w", zipfile.ZIP_DEFLATED) as archive:
             add_tree(archive, classes)
@@ -100,4 +100,3 @@ if __name__ == "__main__":
     parser.add_argument("--alias", default="flight-ledger")
     parser.add_argument("--build-tools", default="36.0.0")
     build(parser.parse_args())
-

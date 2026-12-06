@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - name: Verify and publish the existing signed APK
         shell: bash
@@ -29,6 +30,26 @@ jobs:
           "$apksigner" verify --verbose --print-certs "$file"
           unzip -tq "$file"
           sha256sum "$file"
-          gh release upload "app-v$version" "$file" --repo "$GITHUB_REPOSITORY"
+          mkdir published-apk
+          if gh release download "app-v$version" --repo "$GITHUB_REPOSITORY" --pattern "$filename" --dir published-apk; then
+            cmp "$file" "published-apk/$filename"
+          else
+            gh release upload "app-v$version" "$file" --repo "$GITHUB_REPOSITORY"
+          fi
           gh release view "app-v$version" --repo "$GITHUB_REPOSITORY" --json assets \
             --jq ".assets[] | select(.name == \"$filename\") | .url"
+
+      - name: Check that the release source ZIP matches the APK source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(cat VERSION)"
+          archive="flight-ledger-$version-source.zip"
+          git archive --format=zip --prefix="Flight-Ledger-$version/" --output="$archive" HEAD^
+          mkdir published-source
+          if ! gh release download "app-v$version" --repo "$GITHUB_REPOSITORY" --pattern "$archive" --dir published-source ||
+             ! cmp -s "$archive" "published-source/$archive"; then
+            unzip -tq "$archive"
+            gh release upload "app-v$version" "$archive" --repo "$GITHUB_REPOSITORY" --clobber
+          fi
