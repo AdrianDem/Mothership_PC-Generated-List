@@ -29,3 +29,37 @@ Flight Ledger — неофициальное приложение с откры�
 Исходный код распространяется по [лицензии MIT](LICENSE). Встроенный шрифт DejaVu Sans распространяется отдельно по [своей лицензии](FONT-LICENSE.txt).
 
 Проект независим от Tuesday Knight Games. Терминология и механика сверены с [материалами Mothership 1e](https://www.tuesdayknightgames.com/pages/mothership-resources-downloads), [Player’s Survival Guide](https://www.tuesdayknightgames.com/products/mothership-players-survival-guide) и [русскоязычной вики](https://www.mothershiprpg.ru/).
+
+---
+
+# Flight Ledger for Mothership 1e
+
+Flight Ledger is an unofficial, open-source companion app for the Mothership 1e tabletop roleplaying game. It runs locally in your browser without installation, an account, a subscription, or an internet connection. The interface is available in Russian and English.
+
+## Getting started
+
+1. [Download Flight Ledger.html](https://raw.githubusercontent.com/AdrianDem/Mothership_PC-Generated-List/main/Flight%20Ledger.html) or save the linked file.
+2. Open the downloaded HTML file in a modern browser.
+3. Use **RU / EN** to choose your language, then open the section you need.
+
+The HTML file is also the source code. It contains the HTML, CSS, and JavaScript in one file that you can edit in any text editor. No build step is required.
+
+## Crew and dice
+
+- **Characters.** Create them step by step, enter their details manually, or generate one in a single click. You can upload custom portraits and create as many character sheets as you need.
+- **Names.** Click **Generate name** beside the name field during guided or manual character creation. You can generate another name or edit the suggestion.
+- **Dice rolls.** Choose from six categories: stat checks, saves, damage, wounds, panic, and other rolls. **Other rolls** includes a Rest Save and a hidden Death Save that you reveal separately. You can also enter custom dice expressions in **Dice**.
+- **Damage and wounds.** Roll damage for weapons in your inventory or enter your own formula. Choose from five wound types and see the effect for the severity you rolled.
+- **Character sheets.** Click **Download PDF** on a character sheet to save the portrait, stats, skills, inventory, and notes in your selected language. Use JSON export to back up or transfer editable characters.
+
+## Location maps
+
+In **Maps**, you can draw a location on a grid, upload a floor plan, and place tokens. **Map code** creates a snapshot you can share. Players can use **Load map from code** to open it on another device. Generate a new code after making changes to the map.
+
+Characters and maps are stored in your browser. To move them between devices, export characters as JSON and share maps by code.
+
+## License and sources
+
+The source code is released under the [MIT License](LICENSE). The embedded DejaVu Sans font is distributed under [its own license](FONT-LICENSE.txt).
+
+The project is independent of Tuesday Knight Games. Terminology and mechanics were checked against the [Mothership 1e resources](https://www.tuesdayknightgames.com/pages/mothership-resources-downloads), the [Player’s Survival Guide](https://www.tuesdayknightgames.com/products/mothership-players-survival-guide), and the [Russian-language wiki](https://www.mothershiprpg.ru/).
