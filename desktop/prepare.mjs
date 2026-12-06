@@ -1,7 +1,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const file = new URL("../Flight Ledger.html", import.meta.url);
-const dist = new URL("./dist/", import.meta.url);
+const android = process.argv.includes("--android");
+const dist = new URL(android ? "../android/build/assets/" : "./dist/", import.meta.url);
+const desktopTransport = "const nativeInvoke = (command, args) => window.__TAURI__.core.invoke(command, args);";
+const transport = android ? await readFile(new URL("../android/bridge.js", import.meta.url), "utf8") : desktopTransport;
 const source = (await readFile(file, "utf8")).replace(/\r\n/g, "\n");
 
 function replaceOnce(text, from, to) {
@@ -16,8 +19,7 @@ const styles = source.match(/<style>([\s\S]*?)<\/style>/u)?.[1];
 const original = source.match(/<script>([\s\S]*?)<\/script>/u)?.[1];
 if (!styles || !original) throw new Error("Could not read the bundled Flight Ledger UI");
 
-const bridge = `
-const nativeInvoke = (command, args) => window.__TAURI__.core.invoke(command, args);
+const bridge = transport + `
 
 async function saveNativeExport(name, value) {
   const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
@@ -58,6 +60,7 @@ app = replaceOnce(app, 'case "downloadCode": download("flight-ledger-map.txt",ac
 app = replaceOnce(app, 'if(!navigator.clipboard)throw Error("clipboard");\n          await navigator.clipboard.writeText(activeMapCode);',
   'await nativeInvoke("copy_map_code",{code:activeMapCode});');
 
+if (android) app = replaceOnce(app, '${button("print","print")}', "");
 const html = replaceOnce(replaceOnce(source, "<style>" + styles + "</style>", '<link rel="stylesheet" href="./app.css">'),
   "<script>" + original + "</script>", '<script defer src="./app.js"></script>');
 
@@ -67,3 +70,4 @@ await Promise.all([
   writeFile(new URL("app.css", dist), styles),
   writeFile(new URL("app.js", dist), bridge + app)
 ]);
+

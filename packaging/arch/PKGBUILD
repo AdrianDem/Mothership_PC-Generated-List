@@ -1,6 +1,6 @@
 # Maintainer: AdrianDem
 pkgname=flight-ledger
-pkgver=1.0.0
+pkgver=1.0.1
 pkgrel=1
 pkgdesc='Offline character sheets, dice, and maps for Mothership 1e'
 arch=('x86_64')
@@ -9,8 +9,7 @@ license=('MIT')
 depends=('glibc' 'gtk3' 'webkit2gtk-4.1' 'hicolor-icon-theme' 'xdg-utils')
 makedepends=('git' 'rust' 'nodejs' 'npm')
 options=('!debug')
-_commit='33e5d7ba63088e68ea16d5e5c622e4b9d9572f49'
-source=("$pkgname::git+$url.git#commit=$_commit")
+source=("$pkgname::git+$url.git#tag=app-v$pkgver")
 sha256sums=('SKIP')
 
 build() {

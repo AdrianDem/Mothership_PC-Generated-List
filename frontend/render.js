@@ -35,7 +35,7 @@ function render({top=false}={}) {
   document.documentElement.lang=language;
   document.documentElement.dataset.look=light?"light":"dark";
   $("#nav").setAttribute("aria-label",language==="ru"?"Разделы":"Sections");
-  $("#nav").innerHTML=["crew","dice","maps","reference"].map(key=>button(key,"nav",key,"",
+  $("#nav").innerHTML=["crew","dice","maps","reference","knowledge"].map(key=>button(key,"nav",key,"",
     (mainView===key||(key==="crew"&&mainView==="profile"))?'aria-current="page"':"")).join("");
   $("#locale").innerHTML=["ru","en"].map(key=>button(key.toUpperCase(),"locale",key,"",`aria-pressed="${key===language}"`)).join("");
   if (mainView==="crew") renderCrew();
@@ -43,6 +43,7 @@ function render({top=false}={}) {
   if (mainView==="dice") renderDice();
   if (mainView==="maps") renderMaps();
   if (mainView==="reference") renderReference();
+  if (mainView==="knowledge") renderKnowledge();
   if (top) window.scrollTo(0,0);
 }
 
@@ -79,10 +80,12 @@ async function loadCrew() {
 }
 
 function counter(c,key,suffix="") {
-  return `<div class="counter"><strong>${t(key)}</strong><div class="stepper">
+  const stress=key==="stress";
+  return `<div class="counter"><strong>${t(key)}</strong><div class="stepper counter-stepper">
   ${button("−","count",key+":-1","",`aria-label="${t(key)} −1"`)}
-  <output>${c[key]}${suffix?`<small>/${suffix}</small>`:""}</output>
-  ${button("+","count",key+":1","",`aria-label="${t(key)} +1"`)}</div></div>`;
+  <output aria-label="${t(stress?"stressCurrent":key)}">${c[key]}${suffix?`<small>/${suffix}</small>`:""}</output>
+  ${button("+","count",key+":1","",`aria-label="${t(key)} +1"`)}</div>
+  ${stress?`<small class="counter-hint">${t("minStress")} ${c.minStress}</small>`:""}</div>`;
 }
 
 function renderProfile() {
@@ -98,10 +101,10 @@ function renderProfile() {
   if(tab==="journal") renderJournal(c);
 }
 function renderSheet(c) {
-  const vitals=panel("numbers",`<div class="grid">${counter(c,"health",c.maxHealth)}${counter(c,"wounds",c.maxWounds)}${counter(c,"stress",20)}
+  const vitals=panel("numbers",`<div class="grid vitals-grid">${counter(c,"health",c.maxHealth)}${counter(c,"wounds",c.maxWounds)}${counter(c,"stress")}
     ${counter(c,"armor")}</div><div class="actions">${button("panic","check","panic","primary")}
     ${c.wounds>=c.maxWounds&&c.status!=="dead"?button("deathRoll","rollType","deathRoll"):""}${button("hit","impact","hit")}${button("heal","impact","heal")}${button("markSession","count","score:1")}</div>
-    <small>${t("minStress")} ${c.minStress} · ${t("score")} ${c.score}</small>`);
+    <small>${t("score")} ${c.score}</small>`);
   const checkButtons=keys=>`<div class="grid">${keys.map(key=>`<button class="stat" data-action="check" data-value="${key}"><span>${t(key)}</span><b>${c.stats[key]}</b></button>`).join("")}</div>`;
   main.insertAdjacentHTML("beforeend",vitals+panel("rollTypes",rollMenu())+`<div class="duo">${panel("stats",checkButtons(attributes.slice(0,4)))}
     ${panel("saves",checkButtons(attributes.slice(4)))}</div>${panel("trauma",`<p>${bi(classes[c.role].trauma)}</p>`)}
@@ -161,7 +164,8 @@ function renderDice() {
     <div id="dice-result" aria-live="polite">${rows.length?resultBox(rows[0]):""}</div></form><div id="free-history">${panel("history",history(rows))}</div>`;
 }
 function resultBox(row) {
-  return `<div class="output">${esc(row.result)}</div><p>${row.outcome?esc(t(row.outcome)):""}${row.target!==null?` · ${t("target")} ${row.target}`:""}</p><small>${esc(row.detail)}</small>${rollDescription(row)?`<p>${esc(rollDescription(row))}</p>`:""}`;
+  const panic=row.label==="panic";
+  return `${panic?`<small>${t("panicDieResult")}</small>`:""}<div class="output">${esc(row.result)}</div><p>${row.outcome?esc(t(row.outcome)):""}${row.target!==null?` · ${t(panic?"stressCurrent":"target")} ${row.target}`:""}</p><small>${esc(row.detail)}</small>${rollDescription(row)?`<p>${esc(rollDescription(row))}</p>`:""}`;
 }
 function renderReference() {
   const links=[["official","https://www.tuesdayknightgames.com/pages/mothership-resources-downloads"],

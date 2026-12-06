@@ -1,0 +1,34 @@
+name: Publish signed Android APK
+
+on:
+  push:
+    branches: ["android-delivery/**"]
+    paths:
+      - "delivery/*.apk"
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify and publish the existing signed APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(cat VERSION)"
+          test "$GITHUB_REF_NAME" = "android-delivery/$version"
+          filename="flight-ledger-$version-android.apk"
+          file="delivery/$filename"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          "$apksigner" verify --verbose --print-certs "$file"
+          unzip -tq "$file"
+          sha256sum "$file"
+          gh release upload "app-v$version" "$file" --repo "$GITHUB_REPOSITORY"
+          gh release view "app-v$version" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq ".assets[] | select(.name == \"$filename\") | .url"

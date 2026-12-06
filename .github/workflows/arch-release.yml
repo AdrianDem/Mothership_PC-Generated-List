@@ -2,11 +2,7 @@ name: Build Arch Linux package
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/arch-release.yml"
-      - "packaging/arch/PKGBUILD"
+  workflow_call:
 
 concurrency:
   group: flight-ledger-arch-release
@@ -57,6 +53,7 @@ jobs:
           filename="${packages[0]##*/}"
           version="${filename#flight-ledger-}"
           version="${version%%-*}"
+          test "$version" = "$(cat VERSION)"
           sha256sum "${packages[0]}"
           gh release upload "app-v$version" "${packages[0]}" --repo "$GITHUB_REPOSITORY"
           gh release view "app-v$version" --repo "$GITHUB_REPOSITORY" --json assets \

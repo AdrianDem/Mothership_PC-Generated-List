@@ -76,8 +76,8 @@ function normalize(v) {
   c.health=n(v.health,0,c.maxHealth);
   c.maxWounds=n(v.maxWounds,0,999);
   c.wounds=n(v.wounds,0,c.maxWounds);
-  c.minStress=n(v.minStress,0,20);
-  c.stress=n(v.stress,c.minStress,20);
+  c.minStress=n(v.minStress??2,0,STRESS_LIMIT);
+  c.stress=n(v.stress,c.minStress,STRESS_LIMIT);
   for (const key of ["armor","credits","score"]) c[key]=n(v[key]);
   c.skills=Array.isArray(v.skills) ? [...new Set(v.skills.filter(key=>own(skills,key)))] : [];
   c.gear=Array.isArray(v.gear) ? v.gear.filter(item=>item&&typeof item==="object").map(item=>({

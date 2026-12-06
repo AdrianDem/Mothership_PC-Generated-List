@@ -55,7 +55,7 @@ h2{font-size:1.24rem;line-height:1.25}
 h3{font-size:1rem}
 small,.muted{color:var(--muted)}
 .no-margin{margin:0}
-.shell{max-width:1450px;margin:auto;display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+.shell{max-width:1450px;margin:auto;display:grid;grid-template-columns:clamp(170px,20vw,220px) minmax(0,1fr);min-height:100vh}
 .side{border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;gap:28px;position:sticky;top:0;height:100dvh;background:var(--deep)}
 .brand{display:flex;gap:10px;align-items:center}
 .brand b{display:block;letter-spacing:.01em;font-size:1.08rem}
@@ -67,7 +67,7 @@ small,.muted{color:var(--muted)}
 .side nav button[aria-current=page]{color:var(--accent)}
 .locale{margin-top:auto;display:flex;gap:7px}
 .locale button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
-.main{min-width:0;padding:36px clamp(18px,4vw,60px) 65px;display:grid;align-content:start;gap:22px}
+.main{min-width:0;padding:36px clamp(14px,4vw,60px) 65px;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:22px}
 .hero,.panel,.row,.empty{border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 .hero{padding:clamp(22px,4vw,48px);display:grid;gap:18px;justify-items:start;position:relative;overflow:hidden;isolation:isolate}
 .hero>*{position:relative;z-index:1}
@@ -107,7 +107,7 @@ dialog::backdrop{background:#050a0bd9}
 dialog form{display:grid;gap:14px}
 #notice{position:fixed;bottom:15px;right:15px;z-index:4;max-width:min(440px,calc(100% - 30px));border-radius:9px;padding:12px 16px;background:var(--accent);color:#152013;box-shadow:0 6px 12px #0005}
 #notice[hidden],#print-sheet{display:none}
-@media(max-width:720px){.shell{grid-template-columns:1fr}.side{position:sticky;z-index:2;height:auto;display:grid;grid-template-columns:1fr auto;gap:10px;padding:10px 14px;border:0;border-bottom:1px solid var(--line)}.side nav{grid-column:1/-1;grid-row:2;display:flex}.side nav button{flex:1;text-align:center;padding:5px;font-size:.88rem}.locale{margin:0}.locale button{min-height:34px;padding:4px 9px}.main{padding-top:18px}.hero.orbit:before,.hero.orbit:after{opacity:.45}}
+@media(max-width:760px){.shell{grid-template-columns:1fr}.side{position:sticky;z-index:2;height:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:9px 12px;border:0;border-bottom:1px solid var(--line)}.side nav{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(auto-fit,minmax(min(100%,88px),1fr));gap:4px}.side nav button{text-align:center;padding:4px;font-size:.86rem}.locale{margin:0}.locale button{min-height:34px;padding:4px 9px}.main{padding-top:18px}.hero.orbit:before,.hero.orbit:after{opacity:.45}}
 @media print{body{background:white;color:black;font:11pt/1.4 sans-serif}.shell,dialog,#notice{display:none!important}#print-sheet{display:block}.print-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#print-sheet h1{font-size:25pt}#print-sheet h2{margin-top:14px}#print-sheet p{white-space:pre-wrap;overflow-wrap:anywhere}}
 
 .name-field{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
@@ -138,13 +138,35 @@ dialog form{display:grid;gap:14px}
 .map-token[aria-pressed=true]{border-color:#fff;outline:2px solid var(--token);outline-offset:1px}
 .map-token img{width:100%;height:100%;object-fit:cover;pointer-events:none}
 textarea[readonly]{font-family:var(--mono);word-break:break-all}
-@media(max-width:410px){.side nav{gap:2px}.side nav button{padding-inline:3px;font-size:.8rem}}
+.main>*,.hero>*,.panel>*,.counter,.counter-stepper output{min-width:0}
+.hero>*,.actions>*,.tabs>*{max-inline-size:100%}
+button,summary,h2,h3{overflow-wrap:anywhere}
+.vitals-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,166px),1fr))}
+.counter{grid-template-columns:minmax(0,1fr);padding:clamp(8px,1.3vw,13px)}
+.counter-stepper{display:grid;grid-template-columns:2.4rem minmax(0,1fr) 2.4rem;gap:4px}
+.counter-stepper button{min-width:0;padding:0}
+.counter-stepper output{text-align:center;font-size:clamp(1rem,2.4vw,1.55rem);overflow-wrap:anywhere;line-height:1.25}
+.counter-stepper output small{font-size:.8em}
+.stepper:not(.counter-stepper){flex-wrap:wrap}
+.guide{display:grid;gap:10px}
+.guide details{display:block}
+.guide summary{cursor:pointer;font-weight:700}
+.guide details p{margin-block:10px;color:var(--text);max-width:76ch}
+@media(max-width:500px){
+  .main{padding-inline:12px;gap:14px}
+  .hero,.panel,.empty,dialog{padding:12px}
+  .vitals-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,147px),1fr));gap:8px}
+  .counter-stepper{grid-template-columns:2.2rem minmax(0,1fr) 2.2rem}
+  .brand small{letter-spacing:0}
+  .side nav button{font-size:.82rem}
+}
+@media(max-height:500px){.side{position:static;height:auto}.locale{margin-top:0}}
 </style>
 </head>
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E</small></div></div>
+  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.1</small></div></div>
   <nav id="nav"></nav>
   <div class="locale" id="locale"></div>
 </aside>
@@ -157,7 +179,10 @@ textarea[readonly]{font-family:var(--mono);word-break:break-all}
 <script>
 "use strict";
 
+const STRESS_LIMIT = 20;
+
 const words = {
+  stressCurrent:"Текущий стресс|Current Stress", stressLimit:"Предел стресса|Stress limit", panicDieResult:"Результат d20|d20 result",
 crew:"Экипаж|Crew", dice:"Кости|Dice", reference:"Справочник|Reference", offline:"Локальный журнал персонажей|Local character ledger",
 intro:"Создавайте персонажей Mothership 1e и ведите их между игровыми сессиями. Данные хранятся в этом браузере.|Create Mothership 1e characters and track them between sessions. Data is saved in this browser.",
 new:"Создать персонажа|New character", random:"Быстрая генерация|Quick generate", import:"Импорт JSON|Import JSON", backup:"Резервная копия|Back up all", search:"Поиск по имени или классу|Search by name or class", all:"Все статусы|All statuses", active:"В строю|Active", retired:"В отставке|Retired", dead:"Погиб|Deceased", next:"Вперёд|Next", prev:"Назад|Previous",
@@ -295,8 +320,8 @@ function normalize(v) {
   c.health=n(v.health,0,c.maxHealth);
   c.maxWounds=n(v.maxWounds,0,999);
   c.wounds=n(v.wounds,0,c.maxWounds);
-  c.minStress=n(v.minStress,0,20);
-  c.stress=n(v.stress,c.minStress,20);
+  c.minStress=n(v.minStress??2,0,STRESS_LIMIT);
+  c.stress=n(v.stress,c.minStress,STRESS_LIMIT);
   for (const key of ["armor","credits","score"]) c[key]=n(v[key]);
   c.skills=Array.isArray(v.skills) ? [...new Set(v.skills.filter(key=>own(skills,key)))] : [];
   c.gear=Array.isArray(v.gear) ? v.gear.filter(item=>item&&typeof item==="object").map(item=>({
@@ -454,7 +479,7 @@ function render({top=false}={}) {
   document.documentElement.lang=language;
   document.documentElement.dataset.look=light?"light":"dark";
   $("#nav").setAttribute("aria-label",language==="ru"?"Разделы":"Sections");
-  $("#nav").innerHTML=["crew","dice","maps","reference"].map(key=>button(key,"nav",key,"",
+  $("#nav").innerHTML=["crew","dice","maps","reference","knowledge"].map(key=>button(key,"nav",key,"",
     (mainView===key||(key==="crew"&&mainView==="profile"))?'aria-current="page"':"")).join("");
   $("#locale").innerHTML=["ru","en"].map(key=>button(key.toUpperCase(),"locale",key,"",`aria-pressed="${key===language}"`)).join("");
   if (mainView==="crew") renderCrew();
@@ -462,6 +487,7 @@ function render({top=false}={}) {
   if (mainView==="dice") renderDice();
   if (mainView==="maps") renderMaps();
   if (mainView==="reference") renderReference();
+  if (mainView==="knowledge") renderKnowledge();
   if (top) window.scrollTo(0,0);
 }
 
@@ -498,10 +524,12 @@ async function loadCrew() {
 }
 
 function counter(c,key,suffix="") {
-  return `<div class="counter"><strong>${t(key)}</strong><div class="stepper">
+  const stress=key==="stress";
+  return `<div class="counter"><strong>${t(key)}</strong><div class="stepper counter-stepper">
   ${button("−","count",key+":-1","",`aria-label="${t(key)} −1"`)}
-  <output>${c[key]}${suffix?`<small>/${suffix}</small>`:""}</output>
-  ${button("+","count",key+":1","",`aria-label="${t(key)} +1"`)}</div></div>`;
+  <output aria-label="${t(stress?"stressCurrent":key)}">${c[key]}${suffix?`<small>/${suffix}</small>`:""}</output>
+  ${button("+","count",key+":1","",`aria-label="${t(key)} +1"`)}</div>
+  ${stress?`<small class="counter-hint">${t("minStress")} ${c.minStress}</small>`:""}</div>`;
 }
 
 function renderProfile() {
@@ -517,10 +545,10 @@ function renderProfile() {
   if(tab==="journal") renderJournal(c);
 }
 function renderSheet(c) {
-  const vitals=panel("numbers",`<div class="grid">${counter(c,"health",c.maxHealth)}${counter(c,"wounds",c.maxWounds)}${counter(c,"stress",20)}
+  const vitals=panel("numbers",`<div class="grid vitals-grid">${counter(c,"health",c.maxHealth)}${counter(c,"wounds",c.maxWounds)}${counter(c,"stress")}
     ${counter(c,"armor")}</div><div class="actions">${button("panic","check","panic","primary")}
     ${c.wounds>=c.maxWounds&&c.status!=="dead"?button("deathRoll","rollType","deathRoll"):""}${button("hit","impact","hit")}${button("heal","impact","heal")}${button("markSession","count","score:1")}</div>
-    <small>${t("minStress")} ${c.minStress} · ${t("score")} ${c.score}</small>`);
+    <small>${t("score")} ${c.score}</small>`);
   const checkButtons=keys=>`<div class="grid">${keys.map(key=>`<button class="stat" data-action="check" data-value="${key}"><span>${t(key)}</span><b>${c.stats[key]}</b></button>`).join("")}</div>`;
   main.insertAdjacentHTML("beforeend",vitals+panel("rollTypes",rollMenu())+`<div class="duo">${panel("stats",checkButtons(attributes.slice(0,4)))}
     ${panel("saves",checkButtons(attributes.slice(4)))}</div>${panel("trauma",`<p>${bi(classes[c.role].trauma)}</p>`)}
@@ -580,7 +608,8 @@ function renderDice() {
     <div id="dice-result" aria-live="polite">${rows.length?resultBox(rows[0]):""}</div></form><div id="free-history">${panel("history",history(rows))}</div>`;
 }
 function resultBox(row) {
-  return `<div class="output">${esc(row.result)}</div><p>${row.outcome?esc(t(row.outcome)):""}${row.target!==null?` · ${t("target")} ${row.target}`:""}</p><small>${esc(row.detail)}</small>${rollDescription(row)?`<p>${esc(rollDescription(row))}</p>`:""}`;
+  const panic=row.label==="panic";
+  return `${panic?`<small>${t("panicDieResult")}</small>`:""}<div class="output">${esc(row.result)}</div><p>${row.outcome?esc(t(row.outcome)):""}${row.target!==null?` · ${t(panic?"stressCurrent":"target")} ${row.target}`:""}</p><small>${esc(row.detail)}</small>${rollDescription(row)?`<p>${esc(rollDescription(row))}</p>`:""}`;
 }
 function renderReference() {
   const links=[["official","https://www.tuesdayknightgames.com/pages/mothership-resources-downloads"],
@@ -877,7 +906,7 @@ function deathDescription(row) {
 }
 const restTarget=c=>Math.min(...attributes.slice(4).map(key=>c.stats[key]));
 function stressAfter(row,c) {
-  if(row.outcome==="failure"||row.outcome==="criticalFailure")return Math.min(20,c.stress+1);
+  if(row.outcome==="failure"||row.outcome==="criticalFailure")return Math.min(STRESS_LIMIT,c.stress+1);
   if(row.label==="restRoll")return Math.max(c.minStress,c.stress-Number(row.result)%10);
   return c.stress;
 }
@@ -925,7 +954,7 @@ function rollCheck(key) {
     ${choices.map((stat,i)=>`<label class="roll-option"><input type="radio" name="checkKey" value="${stat}" ${i===0?"checked":""}>
       <span>${t(stat)}${c?` <b>${c.stats[stat]}</b>`:""}</span></label>`).join("")}</fieldset>`:"";
   const rating=c?(panic?c.stress:rest?restTarget(c):c.stats[key]):null;
-  const manual=!c?number(panic?"stress":"target",panic?2:30,0,panic?20:999):"";
+  const manual=!c?number(panic?"stress":"target",panic?2:30,0,panic?STRESS_LIMIT:999):"";
   const skillSelect=c&&!panic&&!rest?`<label>${t("skillBonus")}<select name="skill">${option("","noSkill")}
     ${c.skills.map(id=>option(id,bi(skills[id].name)+" +"+skills[id].bonus)).join("")}</select></label>`:"";
   modalForm(t(key),rollCharacterHeading(c)+selector+manual+
@@ -933,11 +962,11 @@ function rollCheck(key) {
     (rest?`<p class="muted">${t("restBased")}</p>`:"")+skillSelect+rollMode(),async data=>{
     const checkedKey=data.get("checkKey")||key;
     const base=choices&&c?c.stats[checkedKey]:rating;
-    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?20:999))+(skills[data.get("skill")]?.bonus||0);
+    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[data.get("skill")]?.bonus||0);
     const row=makeCheck(checkedKey,target,data.get("mode"));
     const failed=["failure","criticalFailure"].includes(row.outcome);
     const extra=rest&&c?`<p>${t("restChange")} · ${stressAfter(row,c)-c.stress}</p>`:
-      (c&&failed?`<p>${t(c.stress<20?"addStress":"overflow")}</p>`:"");
+      (c&&failed?`<p>${t(c.stress<STRESS_LIMIT?"addStress":"overflow")}</p>`:"");
     await recordRoll(row,c,!panic);
     const controls=(row.outcome==="criticalFailure"?button("panic","check","panic","primary"):"")+
       (row.outcome==="panicHit"?`<p><a target="_blank" rel="noopener" href="https://www.mothershiprpg.ru/rules/panic.html">${t("panicTable")}</a></p>`:"");
@@ -1151,7 +1180,7 @@ function characterPdfSections(c) {
     {title:t("stats"),grid:values(attributes.slice(0,4).map(key=>[key,c.stats[key]]))},
     {title:t("saves"),grid:values(attributes.slice(4).map(key=>[key,c.stats[key]]))},
     {title:t("numbers"),grid:values([["health",c.health+"/"+c.maxHealth],["wounds",c.wounds+"/"+c.maxWounds],
-      ["stress",c.stress+" / 20"],["minStress",c.minStress],["armor",c.armor],["credits",c.credits]])},
+      ["stressCurrent",c.stress],["minStress",c.minStress],["stressLimit",STRESS_LIMIT],["armor",c.armor],["credits",c.credits]])},
     {title:t("trauma"),lines:[bi(classes[c.role].trauma)]},
     {title:t("skills"),lines:c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus)},
     {title:t("gear"),lines:c.gear.map(item=>{
@@ -1325,6 +1354,48 @@ end`));
 
 
 Object.assign(words,{
+  knowledge:"База знаний|Knowledge base",
+  knowledgeIntro:"Как создать персонажа, играть с листом и поделиться картой. Справка доступна офлайн.|Learn how to create a character, play from the sheet, and share a map. This guide is available offline."
+});
+
+const guide = [
+  ["Создание персонажа|Creating a character",[
+    "Пошаговое создание подходит для нового персонажа по правилам 1e. Выберите класс и имя. Приложение бросит характеристики и спасброски, применит поправки класса и подберёт стартовые навыки и снаряжение. На следующем экране можно изменить числа и указать стресс. «Перебросить» меняет параметры класса и стартовое снаряжение, а введённый стресс сохраняется.|Guided creation is for a new character using the 1e rules. Choose a class and name. The app rolls stats and saves, applies class modifiers, and assigns starting skills and gear. Review the numbers and set Stress on the next screen. Reroll regenerates the starting stats and gear while preserving the Stress you entered.",
+    "Ручное создание подходит для переноса готового листа или домашних правил. Выберите класс и впишите свои значения, в том числе текущий и минимальный стресс. Навыки и снаряжение можно добавить после сохранения. Кнопка «Сгенерировать имя» работает в обоих режимах.|Custom creation is for entering an existing sheet or using house rules. Choose a class and enter your own values, including current and minimum Stress. You can add skills and gear after saving. Generate name works in either mode.",
+    "«Быстрая генерация» сразу создаёт персонажа со случайным классом, именем и стартовыми параметрами.|Quick generate immediately creates a character with a random class, name, and starting values."
+  ]],
+  ["Лист и сохранение|Character sheet and saving",[
+    "Откройте персонажа в разделе «Экипаж». Кнопками «−» и «+» меняйте здоровье, раны, стресс и броню. Крупное число на карточке стресса показывает текущее значение, а подпись ниже — минимум персонажа. Предел по правилам равен 20. Для изменения максимального здоровья, статуса и других полей откройте «Редактировать». Портрет можно загрузить прямо на листе.|Open a character in Crew. Use − and + to track Health, Wounds, Stress, and Armor. The large Stress number is the current value, and the caption below shows the character’s minimum. The rules cap Stress at 20. To change maximum Health, status, or other fields, choose Edit. You can upload a portrait directly from the sheet.",
+    "Счётчики, отметки навыков и броски сохраняются сразу. Для полей в окне редактирования и записей в журнале нажмите «Сохранить».|Counters, skill selections, and rolls are saved immediately. Choose Save when editing profile fields or journal entries."
+  ]],
+  ["Снаряжение, навыки и журнал|Gear, skills, and journal",[
+    "Во вкладке «Снаряжение» добавьте предмет из списка или создайте свой. Формулу урона можно вписать, например, как 2d10+1. Она появится в меню броска урона для этого персонажа.|In Gear, add an item from the catalog or create your own. Enter a damage formula such as 2d10+1. It will appear in that character’s damage roll menu.",
+    "Отметьте изученные навыки во вкладке «Навыки», чтобы выбирать их бонусы при проверках. В «Журнале» можно записать заметки и состояния и посмотреть историю бросков.|Select learned skills in Skills so their bonuses can be applied to checks. Use Journal to save notes and conditions or review the roll history."
+  ]],
+  ["Броски|Dice rolls",[
+    "В «Костях» выберите персонажа или оставьте свободные броски. Для проверок характеристики и спасбросков можно выбрать подходящий навык и указать преимущество или помеху. «Прочие броски» содержат испытания отдыха и смерти.|In Dice, choose a character or use standalone rolls. For stat checks and saves, select an applicable skill and set Advantage or Disadvantage. Other rolls contains Rest and Death saves.",
+    "Для обычного броска введите формулу, например 2d10+5. Результаты, привязанные к персонажу, можно найти в журнале его листа.|For a free roll, enter an expression such as 2d10+5. Rolls made with a character selected appear in their journal."
+  ]],
+  ["Карты и жетоны|Maps and tokens",[
+    "В «Картах» создайте локацию и задайте число рядов и столбцов. Рисуйте пол, стены и двери на сетке или загрузите план. Добавьте свободный жетон либо жетон персонажа с портретом. Для перемещения выберите жетон, затем нужную клетку.|In Maps, create a location and set its rows and columns. Draw floors, walls, and doors on the grid or upload a floor plan. Add a custom token or a character token with a portrait. To move it, select the token, then select its destination cell.",
+    "«Код карты» сохраняет снимок плана, клеток и жетонов. Отправьте его игрокам. На другом устройстве они откроют «Загрузить карту по коду» и вставят код или выберут TXT. После изменений карты создайте новый код.|Map code captures a snapshot of the image, cells, and tokens. Share it with the players. On another device, they can choose Load map from code and paste it or pick the TXT file. Generate a new code after making changes."
+  ]],
+  ["Перенос данных и PDF|Backups and PDF",[
+    "Персонажи хранятся на устройстве. «Экспорт JSON» на листе сохраняет одного персонажа, а «Резервная копия» в «Экипаже» сохраняет всех. На другом устройстве откройте «Импорт JSON».|Characters are stored on your device. Export JSON on a sheet exports one character. Back up all in Crew exports the entire roster. Use Import JSON on the other device.",
+    "«Скачать PDF» сохраняет лист для чтения или печати. Для последующего редактирования и импорта используйте JSON. Карты переносятся по коду.|Download PDF saves a sheet for reading or printing. Use JSON for later editing and importing. Transfer maps with a map code."
+  ]]
+];
+
+function renderKnowledge() {
+  main.innerHTML = `<section class="hero"><h1>${t("knowledge")}</h1><p>${t("knowledgeIntro")}</p></section>
+    <div class="guide">${guide.map(([title,paragraphs],index)=>`<details class="panel" ${index===0?"open":""}>
+      <summary>${esc(bi(title))}</summary>
+      <div>${paragraphs.map(paragraph=>`<p>${esc(bi(paragraph))}</p>`).join("")}</div>
+    </details>`).join("")}</div>`;
+}
+
+
+Object.assign(words,{
   done:"Готово|Done", generateName:"Сгенерировать имя|Generate name", downloadPdf:"Скачать PDF|Download PDF", pdfError:"Не удалось сохранить PDF.|Could not save the PDF.",
   setup:"Параметры персонажа|Character setup", skillsDefault:"Стартовые навыки|Starting skills",
   join:"Загрузить карту по коду|Load map from code", share:"Код карты|Map code",
@@ -1359,6 +1430,23 @@ function nameField(value) {
   return `<div class="name-field">${input("name",value,"text","maxlength=120")}
     ${button("generateName","generateName")}</div>`;
 }
+function stressFields(c) {
+  return number("minStress",c.minStress,0,STRESS_LIMIT)+number("stressCurrent",c.stress,c.minStress,STRESS_LIMIT);
+}
+function connectStressFields() {
+  const minimum=modal.querySelector("[name=minStress]");
+  const currentStress=modal.querySelector("[name=stressCurrent]");
+  minimum.addEventListener("input",()=>{
+    if(!minimum.checkValidity()||minimum.value==="")return;
+    currentStress.min=minimum.value;
+    if(currentStress.value!==""&&Number(currentStress.value)<Number(minimum.value))
+      currentStress.value=minimum.value;
+  });
+}
+function readStressFields(record,data) {
+  record.minStress=n(data.get("minStress"),0,STRESS_LIMIT);
+  record.stress=n(data.get("stressCurrent"),record.minStress,STRESS_LIMIT);
+}
 let draft=null;
 function setupCharacter(custom=false) {
   const role=classKeys[0], stat=attributes[0];
@@ -1378,7 +1466,7 @@ function setupCharacter(custom=false) {
 function reviewCharacter(c,custom) {
   const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
     ${nameField(c.name)}<div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}
-    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${number("credits",c.credits)}</div>
+    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${number("credits",c.credits)}${stressFields(c)}</div>
     ${custom?"":`<p><strong>${t("skillsDefault")}</strong> · ${c.skills.map(key=>bi(skills[key].name)).join(", ")}</p>
     <p><strong>${t("basicGear")}</strong> · ${c.gear.map(itemName).join(", ")}</p>`}`;
   modalForm(t("setup"),formBody,async data=>{
@@ -1386,9 +1474,11 @@ function reviewCharacter(c,custom) {
     for(const key of attributes) c.stats[key]=n(data.get(key),0,999);
     c.maxHealth=n(data.get("maxHealth"),1,999); c.health=c.maxHealth;
     c.maxWounds=n(data.get("maxWounds"),0,999); c.credits=n(data.get("credits"));
+    readStressFields(c,data);
     if(!c.name) c.generatedName=generateName();
     await openNew(c);
   },custom?"":button("reroll","reroll","","",`data-role="${c.role}"`),"create");
+  connectStressFields();
 }
 async function openNew(record) {
   await persist(record,false);
@@ -1426,7 +1516,7 @@ function editDetails() {
     ${input("pronouns",c.pronouns)}${input("player",c.player)}
     <label>${t("status")}<select name="status">${statuses.map(key=>option(key,key,c.status)).join("")}</select></label>
     ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}
-    ${number("minStress",c.minStress,0,20)}${number("score",c.score)}
+    ${stressFields(c)}${number("score",c.score)}
     ${number("armor",c.armor)}${number("credits",c.credits)}</div><div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}</div>
     <p class="muted">${t("portraitHelp")}</p><div class="actions">${button("portrait","portrait")}${c.portrait?button("clearPortrait","clearPortrait"):""}</div>`,
     async data=>{
@@ -1438,11 +1528,12 @@ function editDetails() {
         record.status=data.get("status");
         record.maxHealth=n(data.get("maxHealth"),1,999);record.health=Math.min(record.health,record.maxHealth);
         record.maxWounds=n(data.get("maxWounds"),0,999);record.wounds=Math.min(record.wounds,record.maxWounds);
-        record.minStress=n(data.get("minStress"),0,20);record.stress=Math.max(record.stress,record.minStress);
+        readStressFields(record,data);
         for(const key of ["credits","score","armor"])record[key]=n(data.get(key));
         for(const key of attributes)record.stats[key]=n(data.get(key),0,999);
       });
     },button("duplicate","duplicate")+button("remove","delete","","danger"));
+  connectStressFields();
 }
 function editItem(id) {
   const item=current.gear.find(value=>value.id===id)||newItem();
@@ -1606,8 +1697,13 @@ async function handleAction(event) {
         const c=draftCharacter(pick(classKeys),pick(attributes.slice(0,4))); c.generatedName=generateName();await openNew(c);break;
       }
       case "reroll": {
-        const previous=modal.querySelector("[name=name]").value;
-        draft=draftCharacter(el.dataset.role,pick(attributes.slice(0,4)));draft.name=previous;reviewCharacter(draft,false);break;
+        const form=modal.querySelector("form");
+        if(!form.elements.minStress.reportValidity()||!form.elements.stressCurrent.reportValidity())break;
+        const previous=new FormData(form);
+        draft=draftCharacter(el.dataset.role,pick(attributes.slice(0,4)));
+        draft.name=String(previous.get("name"));
+        readStressFields(draft,previous);
+        reviewCharacter(draft,false);break;
       }
       case "generateName": {
         const field=modal.querySelector("[name=name]");
@@ -1634,7 +1730,7 @@ async function handleAction(event) {
       case "count": {
         const [key,delta]=value.split(":");
         await changeCharacter(c=>{
-          const limits={health:[0,c.maxHealth],wounds:[0,c.maxWounds],stress:[c.minStress,20]};
+          const limits={health:[0,c.maxHealth],wounds:[0,c.maxWounds],stress:[c.minStress,STRESS_LIMIT]};
           c[key]=n(c[key]+Number(delta),...(limits[key]||[0,999999999]));
         });
         document.querySelector('[data-action="count"][data-value="'+value+'"]')?.focus({preventScroll:true});break;

@@ -2,11 +2,7 @@ name: Publish source archive
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/source-archive.yml"
-      - "frontend/**"
+  workflow_call:
 
 jobs:
   source:
@@ -30,12 +26,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          version="$(node -p "require('./desktop/package.json').version")"
+          version="$(cat VERSION)"
           archive="flight-ledger-$version-source.zip"
           git archive --format=zip --prefix="Flight-Ledger-$version/" --output="$archive" HEAD
           unzip -tq "$archive"
           unzip -Z1 "$archive" | grep -Fx "Flight-Ledger-$version/frontend/app.js"
           unzip -Z1 "$archive" | grep -Fx "Flight-Ledger-$version/desktop/src-tauri/src/main.rs"
           unzip -Z1 "$archive" | grep -Fx "Flight-Ledger-$version/packaging/arch/PKGBUILD"
+          unzip -Z1 "$archive" | grep -Fx "Flight-Ledger-$version/android/src/com/adriandem/flightledger/MainActivity.java"
           sha256sum "$archive"
           gh release upload "app-v$version" "$archive" --repo "$GITHUB_REPOSITORY"
+

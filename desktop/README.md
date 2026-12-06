@@ -17,7 +17,7 @@ Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), No
 
 ## Arch Linux package
 
-The [PKGBUILD](../packaging/arch/PKGBUILD) compiles the desktop app from the pinned release commit in an Arch Linux environment. On Arch Linux x86_64 with `base-devel` installed, run the following from the repository root as a regular user.
+The [PKGBUILD](../packaging/arch/PKGBUILD) compiles the desktop app from the versioned release tag in an Arch Linux environment. On Arch Linux x86_64 with `base-devel` installed, run the following from the repository root as a regular user.
 
 ```sh
 cd packaging/arch
@@ -25,3 +25,8 @@ makepkg --syncdeps
 ```
 
 The [Arch package workflow](../.github/workflows/arch-release.yml) also installs the resulting package in its build container, checks its shared libraries and launcher, and uploads it to the matching GitHub release.
+
+## Release versions
+
+Run `node scripts/version.mjs 1.0.2`, then `node frontend/build.mjs`, from the repository root to advance the shared version. The desktop metadata, Arch package version, and HTML version follow `VERSION`. Android signing and build instructions are in [android/README.md](../android/README.md).
+

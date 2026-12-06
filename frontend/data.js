@@ -1,6 +1,9 @@
 "use strict";
 
+const STRESS_LIMIT = 20;
+
 const words = {
+  stressCurrent:"Текущий стресс|Current Stress", stressLimit:"Предел стресса|Stress limit", panicDieResult:"Результат d20|d20 result",
 crew:"Экипаж|Crew", dice:"Кости|Dice", reference:"Справочник|Reference", offline:"Локальный журнал персонажей|Local character ledger",
 intro:"Создавайте персонажей Mothership 1e и ведите их между игровыми сессиями. Данные хранятся в этом браузере.|Create Mothership 1e characters and track them between sessions. Data is saved in this browser.",
 new:"Создать персонажа|New character", random:"Быстрая генерация|Quick generate", import:"Импорт JSON|Import JSON", backup:"Резервная копия|Back up all", search:"Поиск по имени или классу|Search by name or class", all:"Все статусы|All statuses", active:"В строю|Active", retired:"В отставке|Retired", dead:"Погиб|Deceased", next:"Вперёд|Next", prev:"Назад|Previous",

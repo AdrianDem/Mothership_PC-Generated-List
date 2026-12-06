@@ -8,6 +8,7 @@ on:
       - ".github/workflows/desktop-release.yml"
       - "desktop/**"
       - "Flight Ledger.html"
+      - "VERSION"
 
 concurrency:
   group: desktop-release
@@ -51,6 +52,9 @@ jobs:
         with:
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
+      - name: Verify the shared release version
+        run: node scripts/version.mjs --check
+
       - name: Install the pinned Tauri CLI and generate application icons
         working-directory: desktop
         run: |
@@ -67,7 +71,19 @@ jobs:
           args: ${{ matrix.args }}
           tagName: app-v__VERSION__
           releaseName: Flight Ledger __VERSION__
-          releaseBody: "Native desktop builds. Windows: setup.exe. Linux: .deb or .AppImage. macOS: universal .dmg for Intel and Apple Silicon. Release artifacts are not vendor-signed or notarized."
+          releaseBody: "See the README for install instructions and supported platforms. Desktop installers are not vendor-signed or notarized."
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: false
+  arch:
+    needs: package
+    permissions:
+      contents: write
+    uses: ./.github/workflows/arch-release.yml
+
+  source:
+    needs: package
+    permissions:
+      contents: write
+    uses: ./.github/workflows/source-archive.yml
+

@@ -33,6 +33,23 @@ function nameField(value) {
   return `<div class="name-field">${input("name",value,"text","maxlength=120")}
     ${button("generateName","generateName")}</div>`;
 }
+function stressFields(c) {
+  return number("minStress",c.minStress,0,STRESS_LIMIT)+number("stressCurrent",c.stress,c.minStress,STRESS_LIMIT);
+}
+function connectStressFields() {
+  const minimum=modal.querySelector("[name=minStress]");
+  const currentStress=modal.querySelector("[name=stressCurrent]");
+  minimum.addEventListener("input",()=>{
+    if(!minimum.checkValidity()||minimum.value==="")return;
+    currentStress.min=minimum.value;
+    if(currentStress.value!==""&&Number(currentStress.value)<Number(minimum.value))
+      currentStress.value=minimum.value;
+  });
+}
+function readStressFields(record,data) {
+  record.minStress=n(data.get("minStress"),0,STRESS_LIMIT);
+  record.stress=n(data.get("stressCurrent"),record.minStress,STRESS_LIMIT);
+}
 let draft=null;
 function setupCharacter(custom=false) {
   const role=classKeys[0], stat=attributes[0];
@@ -52,7 +69,7 @@ function setupCharacter(custom=false) {
 function reviewCharacter(c,custom) {
   const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
     ${nameField(c.name)}<div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}
-    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${number("credits",c.credits)}</div>
+    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${number("credits",c.credits)}${stressFields(c)}</div>
     ${custom?"":`<p><strong>${t("skillsDefault")}</strong> · ${c.skills.map(key=>bi(skills[key].name)).join(", ")}</p>
     <p><strong>${t("basicGear")}</strong> · ${c.gear.map(itemName).join(", ")}</p>`}`;
   modalForm(t("setup"),formBody,async data=>{
@@ -60,9 +77,11 @@ function reviewCharacter(c,custom) {
     for(const key of attributes) c.stats[key]=n(data.get(key),0,999);
     c.maxHealth=n(data.get("maxHealth"),1,999); c.health=c.maxHealth;
     c.maxWounds=n(data.get("maxWounds"),0,999); c.credits=n(data.get("credits"));
+    readStressFields(c,data);
     if(!c.name) c.generatedName=generateName();
     await openNew(c);
   },custom?"":button("reroll","reroll","","",`data-role="${c.role}"`),"create");
+  connectStressFields();
 }
 async function openNew(record) {
   await persist(record,false);
@@ -100,7 +119,7 @@ function editDetails() {
     ${input("pronouns",c.pronouns)}${input("player",c.player)}
     <label>${t("status")}<select name="status">${statuses.map(key=>option(key,key,c.status)).join("")}</select></label>
     ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}
-    ${number("minStress",c.minStress,0,20)}${number("score",c.score)}
+    ${stressFields(c)}${number("score",c.score)}
     ${number("armor",c.armor)}${number("credits",c.credits)}</div><div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}</div>
     <p class="muted">${t("portraitHelp")}</p><div class="actions">${button("portrait","portrait")}${c.portrait?button("clearPortrait","clearPortrait"):""}</div>`,
     async data=>{
@@ -112,11 +131,12 @@ function editDetails() {
         record.status=data.get("status");
         record.maxHealth=n(data.get("maxHealth"),1,999);record.health=Math.min(record.health,record.maxHealth);
         record.maxWounds=n(data.get("maxWounds"),0,999);record.wounds=Math.min(record.wounds,record.maxWounds);
-        record.minStress=n(data.get("minStress"),0,20);record.stress=Math.max(record.stress,record.minStress);
+        readStressFields(record,data);
         for(const key of ["credits","score","armor"])record[key]=n(data.get(key));
         for(const key of attributes)record.stats[key]=n(data.get(key),0,999);
       });
     },button("duplicate","duplicate")+button("remove","delete","","danger"));
+  connectStressFields();
 }
 function editItem(id) {
   const item=current.gear.find(value=>value.id===id)||newItem();
@@ -280,8 +300,13 @@ async function handleAction(event) {
         const c=draftCharacter(pick(classKeys),pick(attributes.slice(0,4))); c.generatedName=generateName();await openNew(c);break;
       }
       case "reroll": {
-        const previous=modal.querySelector("[name=name]").value;
-        draft=draftCharacter(el.dataset.role,pick(attributes.slice(0,4)));draft.name=previous;reviewCharacter(draft,false);break;
+        const form=modal.querySelector("form");
+        if(!form.elements.minStress.reportValidity()||!form.elements.stressCurrent.reportValidity())break;
+        const previous=new FormData(form);
+        draft=draftCharacter(el.dataset.role,pick(attributes.slice(0,4)));
+        draft.name=String(previous.get("name"));
+        readStressFields(draft,previous);
+        reviewCharacter(draft,false);break;
       }
       case "generateName": {
         const field=modal.querySelector("[name=name]");
@@ -308,7 +333,7 @@ async function handleAction(event) {
       case "count": {
         const [key,delta]=value.split(":");
         await changeCharacter(c=>{
-          const limits={health:[0,c.maxHealth],wounds:[0,c.maxWounds],stress:[c.minStress,20]};
+          const limits={health:[0,c.maxHealth],wounds:[0,c.maxWounds],stress:[c.minStress,STRESS_LIMIT]};
           c[key]=n(c[key]+Number(delta),...(limits[key]||[0,999999999]));
         });
         document.querySelector('[data-action="count"][data-value="'+value+'"]')?.focus({preventScroll:true});break;

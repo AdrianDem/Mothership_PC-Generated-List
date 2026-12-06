@@ -68,7 +68,7 @@ function deathDescription(row) {
 }
 const restTarget=c=>Math.min(...attributes.slice(4).map(key=>c.stats[key]));
 function stressAfter(row,c) {
-  if(row.outcome==="failure"||row.outcome==="criticalFailure")return Math.min(20,c.stress+1);
+  if(row.outcome==="failure"||row.outcome==="criticalFailure")return Math.min(STRESS_LIMIT,c.stress+1);
   if(row.label==="restRoll")return Math.max(c.minStress,c.stress-Number(row.result)%10);
   return c.stress;
 }
@@ -116,7 +116,7 @@ function rollCheck(key) {
     ${choices.map((stat,i)=>`<label class="roll-option"><input type="radio" name="checkKey" value="${stat}" ${i===0?"checked":""}>
       <span>${t(stat)}${c?` <b>${c.stats[stat]}</b>`:""}</span></label>`).join("")}</fieldset>`:"";
   const rating=c?(panic?c.stress:rest?restTarget(c):c.stats[key]):null;
-  const manual=!c?number(panic?"stress":"target",panic?2:30,0,panic?20:999):"";
+  const manual=!c?number(panic?"stress":"target",panic?2:30,0,panic?STRESS_LIMIT:999):"";
   const skillSelect=c&&!panic&&!rest?`<label>${t("skillBonus")}<select name="skill">${option("","noSkill")}
     ${c.skills.map(id=>option(id,bi(skills[id].name)+" +"+skills[id].bonus)).join("")}</select></label>`:"";
   modalForm(t(key),rollCharacterHeading(c)+selector+manual+
@@ -124,11 +124,11 @@ function rollCheck(key) {
     (rest?`<p class="muted">${t("restBased")}</p>`:"")+skillSelect+rollMode(),async data=>{
     const checkedKey=data.get("checkKey")||key;
     const base=choices&&c?c.stats[checkedKey]:rating;
-    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?20:999))+(skills[data.get("skill")]?.bonus||0);
+    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[data.get("skill")]?.bonus||0);
     const row=makeCheck(checkedKey,target,data.get("mode"));
     const failed=["failure","criticalFailure"].includes(row.outcome);
     const extra=rest&&c?`<p>${t("restChange")} · ${stressAfter(row,c)-c.stress}</p>`:
-      (c&&failed?`<p>${t(c.stress<20?"addStress":"overflow")}</p>`:"");
+      (c&&failed?`<p>${t(c.stress<STRESS_LIMIT?"addStress":"overflow")}</p>`:"");
     await recordRoll(row,c,!panic);
     const controls=(row.outcome==="criticalFailure"?button("panic","check","panic","primary"):"")+
       (row.outcome==="panicHit"?`<p><a target="_blank" rel="noopener" href="https://www.mothershiprpg.ru/rules/panic.html">${t("panicTable")}</a></p>`:"");
