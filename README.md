@@ -2,7 +2,13 @@
 
 Flight Ledger — неофициальное приложение с открытым исходным кодом для настольной ролевой игры Mothership 1e. Оно работает локально в браузере без установки, аккаунта, подписки или подключения к интернету. Интерфейс доступен на русском и английском языках.
 
-## Запуск
+## Настольное приложение
+
+Установщики публикуются в [GitHub Releases](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases). Для Windows x64 предусмотрен установщик `setup.exe`, для Linux x64 — `.deb` и `.AppImage`, для Mac с Intel или Apple Silicon — универсальный `.dmg`. Это отдельное окно приложения с системными диалогами сохранения. Аккаунт для запуска не требуется.
+
+Данные настольного приложения хранятся отдельно от браузера. Переносите старые листы через JSON, а карты — через код. Инструкции для сборки из исходников есть в [desktop/README.md](desktop/README.md).
+
+## Запуск в браузере
 
 1. [Скачайте Flight Ledger.html](https://raw.githubusercontent.com/AdrianDem/Mothership_PC-Generated-List/main/Flight%20Ledger.html) через кнопку загрузки или сохраните файл по ссылке.
 2. Откройте скачанный HTML-файл в современном браузере.
@@ -36,7 +42,13 @@ Flight Ledger — неофициальное приложение с откры�
 
 Flight Ledger is an unofficial, open-source companion app for the Mothership 1e tabletop roleplaying game. It runs locally in your browser without installation, an account, a subscription, or an internet connection. The interface is available in Russian and English.
 
-## Getting started
+## Desktop app
+
+Installers are published on [GitHub Releases](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases). Use the `setup.exe` installer on Windows x64, a `.deb` or `.AppImage` on Linux x64, or the universal `.dmg` on an Intel or Apple Silicon Mac. The app opens in its own window and uses system save dialogs. You can run it without an account.
+
+The desktop app and browser edition have separate local storage. Transfer existing characters through JSON and maps through map codes. See [desktop/README.md](desktop/README.md) to build from source.
+
+## Browser edition
 
 1. [Download Flight Ledger.html](https://raw.githubusercontent.com/AdrianDem/Mothership_PC-Generated-List/main/Flight%20Ledger.html) or save the linked file.
 2. Open the downloaded HTML file in a modern browser.
