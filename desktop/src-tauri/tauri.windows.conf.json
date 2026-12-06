@@ -2,6 +2,7 @@
   "bundle": {
     "targets": [
       "nsis"
-    ]
+    ],
+    "publisher": "LogovoChertil by Adrian_Demoner"
   }
 }
