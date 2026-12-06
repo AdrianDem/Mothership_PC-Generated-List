@@ -8,9 +8,9 @@ Object.assign(words,{
   wrongCode:"Проверьте, что код скопирован целиком.|Make sure the entire code was copied."
 });
 
-function modalForm(title,content,onSubmit,extra="",submit="save") {
+function modalForm(title,content,onSubmit,extra="",submit="save",submitClass="primary") {
   modal.innerHTML=`<form><h2>${esc(title)}</h2>${content}<div id="form-error" class="muted" role="status" hidden></div>
-    <div class="actions"><button type="submit" class="primary">${t(submit)}</button>${button("cancel","close")}${extra}</div></form>`;
+    <div class="actions"><button type="submit" class="${submitClass}">${t(submit)}</button>${button("cancel","close")}${extra}</div></form>`;
   if(!modal.open) modal.showModal();
   modal.querySelector("form").onsubmit=async event=>{
     event.preventDefault();
@@ -170,6 +170,19 @@ function editDetails() {
       });
     },button("duplicate","duplicate")+button("remove","delete","","danger"));
   connectStressFields();
+}
+function confirmCharacterDeletion() {
+  const c=current;
+  modalForm(t("removeQuestion"),`<p><strong dir="auto">${esc(nameOf(c))}</strong></p>`,()=>{
+    const task=characterWrites.then(async()=>{
+      await writeRecords([],c.id);
+      if(current?.id!==c.id)return;
+      current=null;mainView="crew";crewPage=[null];render({top:true});
+    });
+    characterWrites=task.catch(()=>{});
+    return task;
+  },"","remove","danger");
+  modal.querySelector('[data-action="close"]').focus();
 }
 function editItem(id) {
   const item=current.gear.find(value=>value.id===id)||newItem();
@@ -381,9 +394,7 @@ async function handleAction(event) {
       }
       case "clearPortrait": await changeCharacter(c=>{c.portrait="";});modal.close();break;
       case "duplicate": {const c=structuredClone(current);c.id=uuid();c.name=nameOf(c)+" ("+t("copy")+")";await openNew(c);modal.close();break;}
-      case "delete": {
-        if(confirm(t("removeQuestion"))){await writeRecords([],current.id);modal.close();current=null;mainView="crew";crewPage=[null];render({top:true});}break;
-      }
+      case "delete": confirmCharacterDeletion();break;
       case "item": editItem(value);break;
       case "deleteItem": await changeCharacter(c=>{c.gear=c.gear.filter(item=>item.id!==value);});modal.close();break;
       case "ammo": {
