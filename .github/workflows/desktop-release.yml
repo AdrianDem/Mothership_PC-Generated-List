@@ -7,6 +7,10 @@ on:
         description: Build and sign the Windows installer
         type: boolean
         default: true
+      unsigned_windows:
+        description: Publish only the unsigned Windows installer for the approved 1.0.4 release
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -16,7 +20,7 @@ on:
       - "VERSION"
 
 concurrency:
-  group: flight-ledger-release
+  group: flight-ledger-release${{ inputs.unsigned_windows && '-windows-unsigned-104' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -30,7 +34,7 @@ jobs:
           persist-credentials: false
 
       - name: Check SignPath configuration
-        if: github.event_name != 'workflow_dispatch' || inputs.windows
+        if: (github.event_name != 'workflow_dispatch' || inputs.windows) && !inputs.unsigned_windows
         shell: bash
         env:
           SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -84,30 +88,34 @@ jobs:
           persist-credentials: false
 
       - name: Install Linux packaging dependencies
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !inputs.unsigned_windows
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
 
       - uses: actions/setup-node@v6
+        if: runner.os == 'Windows' || !inputs.unsigned_windows
         with:
           node-version: "24"
 
       - uses: dtolnay/rust-toolchain@stable
+        if: runner.os == 'Windows' || !inputs.unsigned_windows
         with:
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: Verify the shared release version
+        if: runner.os == 'Windows' || !inputs.unsigned_windows
         run: node scripts/version.mjs --check
 
       - name: Install the pinned Tauri CLI and generate application icons
+        if: runner.os == 'Windows' || !inputs.unsigned_windows
         working-directory: desktop
         run: |
           npm install --no-audit --no-fund
           npm run tauri icon -- icon.png
 
       - name: Build and attach Linux and macOS installers
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && !inputs.unsigned_windows
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -122,7 +130,7 @@ jobs:
           prerelease: false
           includeUpdaterJson: false
       - name: Build and stage the Windows NSIS installer
-        if: runner.os == 'Windows' && (github.event_name != 'workflow_dispatch' || inputs.windows)
+        if: runner.os == 'Windows' && (github.event_name != 'workflow_dispatch' || inputs.windows || inputs.unsigned_windows)
         id: windows-package
         shell: pwsh
         working-directory: desktop
@@ -136,7 +144,7 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Upload the unsigned installer for SignPath
-        if: steps.windows-package.outcome == 'success'
+        if: steps.windows-package.outcome == 'success' && !inputs.unsigned_windows
         id: windows-unsigned
         uses: actions/upload-artifact@v7
         with:
@@ -176,13 +184,29 @@ jobs:
           gh release upload "app-v$version" $signed --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Publish the approved unsigned Windows 1.0.4 installer
+        if: github.event_name == 'workflow_dispatch' && inputs.unsigned_windows && steps.windows-package.outcome == 'success'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content -Raw VERSION).Trim()
+          if ($version -ne '1.0.4') { throw 'Unsigned publication was approved for 1.0.4 only.' }
+          $file = "windows-unsigned/Flight.Ledger_${version}_x64-setup.exe"
+          Copy-Item -LiteralPath 'windows-unsigned/Flight Ledger Setup.exe' -Destination $file
+          if ((Get-AuthenticodeSignature -FilePath $file).Status -ne 'NotSigned') { throw 'Unexpected installer signature status.' }
+          gh release upload "app-v$version" $file --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   arch:
+    if: '!inputs.unsigned_windows'
     needs: package
     permissions:
       contents: write
     uses: ./.github/workflows/arch-release.yml
 
   source:
+    if: '!inputs.unsigned_windows'
     needs: package
     permissions:
       contents: write
