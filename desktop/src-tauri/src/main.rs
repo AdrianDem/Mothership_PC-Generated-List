@@ -46,12 +46,16 @@ fn copy_map_code(app: AppHandle, code: String) -> Result<(), String> {
 #[tauri::command]
 fn open_reference(app: AppHandle, url: String) -> Result<(), String> {
     let destination = Url::parse(&url).map_err(|error| error.to_string())?;
-    let allowed_host = matches!(
+    let release_path = "/AdrianDem/Mothership_PC-Generated-List/releases";
+    let github_release = destination.host_str() == Some("github.com")
+        && destination.path().strip_prefix(release_path)
+            .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with("/download/app-v"));
+    let allowed = github_release || matches!(
         destination.host_str(),
         Some("www.tuesdayknightgames.com" | "www.mothershiprpg.ru")
     );
     if destination.scheme() != "https"
-        || !allowed_host
+        || !allowed
         || !destination.username().is_empty()
         || destination.password().is_some()
         || destination.port().is_some()

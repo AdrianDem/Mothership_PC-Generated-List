@@ -8,9 +8,9 @@ Object.assign(words,{
   wrongCode:"Проверьте, что код скопирован целиком.|Make sure the entire code was copied."
 });
 
-function modalForm(title,content,onSubmit,extra="",submit="save") {
+function modalForm(title,content,onSubmit,extra="",submit="save",submitClass="primary") {
   modal.innerHTML=`<form><h2>${esc(title)}</h2>${content}<div id="form-error" class="muted" role="status" hidden></div>
-    <div class="actions"><button type="submit" class="primary">${t(submit)}</button>${button("cancel","close")}${extra}</div></form>`;
+    <div class="actions"><button type="submit" class="${submitClass}">${t(submit)}</button>${button("cancel","close")}${extra}</div></form>`;
   if(!modal.open) modal.showModal();
   modal.querySelector("form").onsubmit=async event=>{
     event.preventDefault();
@@ -50,6 +50,25 @@ function readStressFields(record,data) {
   record.minStress=n(data.get("minStress"),0,STRESS_LIMIT);
   record.stress=n(data.get("stressCurrent"),record.minStress,STRESS_LIMIT);
 }
+function readCredits(data) {
+  return n(String(data.get("credits")).replace(/,/g,""));
+}
+function formatCreditField(field) {
+  const before=field.value;
+  if(!/^[0-9,   ]*$/u.test(before))return;
+  const digits=before.replace(/[^0-9]/g,"");
+  if(digits.length>9)return;
+  const formatted=digits ? formatCredits(Number(digits)) : "";
+  if(formatted===before)return;
+  const trailingDigits=before.slice(field.selectionStart).replace(/[^0-9]/g,"").length;
+  let index=formatted.length;
+  for(let left=trailingDigits;left>0&&index>0;) {
+    if(formatted[--index]!==",")left--;
+  }
+  if(formatted[index-1]===",")index--;
+  field.value=formatted;
+  field.setSelectionRange(index,index);
+}
 let draft=null;
 function setupCharacter(custom=false) {
   const role=classKeys[0], stat=attributes[0];
@@ -69,19 +88,32 @@ function setupCharacter(custom=false) {
 function reviewCharacter(c,custom) {
   const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
     ${nameField(c.name)}<div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}
-    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${number("credits",c.credits)}${stressFields(c)}</div>
+    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${creditInput(c.credits)}${stressFields(c)}</div>
     ${custom?"":`<p><strong>${t("skillsDefault")}</strong> · ${c.skills.map(key=>bi(skills[key].name)).join(", ")}</p>
     <p><strong>${t("basicGear")}</strong> · ${c.gear.map(itemName).join(", ")}</p>`}`;
   modalForm(t("setup"),formBody,async data=>{
     c.name=String(data.get("name")).trim();
     for(const key of attributes) c.stats[key]=n(data.get(key),0,999);
     c.maxHealth=n(data.get("maxHealth"),1,999); c.health=c.maxHealth;
-    c.maxWounds=n(data.get("maxWounds"),0,999); c.credits=n(data.get("credits"));
+    c.maxWounds=n(data.get("maxWounds"),0,999); c.credits=readCredits(data);
     readStressFields(c,data);
     if(!c.name) c.generatedName=generateName();
     await openNew(c);
   },custom?"":button("reroll","reroll","","",`data-role="${c.role}"`),"create");
   connectStressFields();
+  for(const field of modal.querySelectorAll('input[type="number"], input[name="credits"]')) {
+    field.addEventListener("focus",()=>{
+      if(field.value!=="0")return;
+      // An untouched zero still counts as zero when submitting from this field.
+      field.required=false;
+      field.value="";
+    });
+    field.addEventListener("blur",()=>{
+      if(field.required)return;
+      if(field.value===""&&!field.validity.badInput)field.value="0";
+      field.required=true;
+    });
+  }
 }
 async function openNew(record) {
   await persist(record,false);
@@ -120,7 +152,7 @@ function editDetails() {
     <label>${t("status")}<select name="status">${statuses.map(key=>option(key,key,c.status)).join("")}</select></label>
     ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}
     ${stressFields(c)}${number("score",c.score)}
-    ${number("armor",c.armor)}${number("credits",c.credits)}</div><div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}</div>
+    ${number("armor",c.armor)}${creditInput(c.credits)}</div><div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}</div>
     <p class="muted">${t("portraitHelp")}</p><div class="actions">${button("portrait","portrait")}${c.portrait?button("clearPortrait","clearPortrait"):""}</div>`,
     async data=>{
       await changeCharacter(record=>{
@@ -132,11 +164,25 @@ function editDetails() {
         record.maxHealth=n(data.get("maxHealth"),1,999);record.health=Math.min(record.health,record.maxHealth);
         record.maxWounds=n(data.get("maxWounds"),0,999);record.wounds=Math.min(record.wounds,record.maxWounds);
         readStressFields(record,data);
-        for(const key of ["credits","score","armor"])record[key]=n(data.get(key));
+        record.credits=readCredits(data);
+        for(const key of ["score","armor"])record[key]=n(data.get(key));
         for(const key of attributes)record.stats[key]=n(data.get(key),0,999);
       });
     },button("duplicate","duplicate")+button("remove","delete","","danger"));
   connectStressFields();
+}
+function confirmCharacterDeletion() {
+  const c=current;
+  modalForm(t("removeQuestion"),`<p><strong dir="auto">${esc(nameOf(c))}</strong></p>`,()=>{
+    const task=characterWrites.then(async()=>{
+      await writeRecords([],c.id);
+      if(current?.id!==c.id)return;
+      current=null;mainView="crew";crewPage=[null];render({top:true});
+    });
+    characterWrites=task.catch(()=>{});
+    return task;
+  },"","remove","danger");
+  modal.querySelector('[data-action="close"]').focus();
 }
 function editItem(id) {
   const item=current.gear.find(value=>value.id===id)||newItem();
@@ -187,7 +233,7 @@ function printCharacter() {
   ${line("player",c.player)}${line("pronouns",c.pronouns)}<h2>${t("stats")} / ${t("saves")}</h2><div class="print-grid">
   ${attributes.map(key=>line(key,c.stats[key])).join("")}</div><h2>${t("numbers")}</h2><div class="print-grid">
   ${line("health",c.health+"/"+c.maxHealth)}${line("wounds",c.wounds+"/"+c.maxWounds)}${line("stress",c.stress+" / "+t("minStress")+" "+c.minStress)}
-  ${line("armor",c.armor)}${line("credits",c.credits)}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
+  ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
   <h2>${t("skills")}</h2><p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
   ${c.gear.map(item=>`<p>${esc(itemName(item))} ×${item.qty}${item.ammo?" · "+t("ammo")+" "+item.ammo:""}</p>`).join("")}
   ${line("conditions",c.conditions)}${line("training",c.training)}${line("trinket",c.trinket||(c.trinketPair?bi(c.trinketPair):""))}
@@ -293,6 +339,7 @@ async function handleAction(event) {
     switch(action) {
       case "nav": mainView=value;if(value==="crew")crewPage=[null];render({top:true});break;
       case "locale": language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
+      case "checkUpdates": await checkUpdates();break;
       case "light": light=!light;try{localStorage.setItem("flight-ledger-look",light?"light":"dark");}catch{}render();break;
       case "new": setupCharacter();break;
       case "custom": setupCharacter(true);break;
@@ -348,9 +395,7 @@ async function handleAction(event) {
       }
       case "clearPortrait": await changeCharacter(c=>{c.portrait="";});modal.close();break;
       case "duplicate": {const c=structuredClone(current);c.id=uuid();c.name=nameOf(c)+" ("+t("copy")+")";await openNew(c);modal.close();break;}
-      case "delete": {
-        if(confirm(t("removeQuestion"))){await writeRecords([],current.id);modal.close();current=null;mainView="crew";crewPage=[null];render({top:true});}break;
-      }
+      case "delete": confirmCharacterDeletion();break;
       case "item": editItem(value);break;
       case "deleteItem": await changeCharacter(c=>{c.gear=c.gear.filter(item=>item.id!==value);});modal.close();break;
       case "ammo": {
@@ -435,6 +480,7 @@ document.addEventListener("change",async event=>{
 });
 document.addEventListener("input",event=>{
   const el=event.target;
+  if(el.name==="credits")formatCreditField(el);
   if(el.id==="crew-search"){
     search=el.value;crewPage=[null];listRequest++;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadCrew,140);

@@ -8,7 +8,7 @@ const read = async url => (await readFile(url, "utf8"))
 
 const modules = [
   "data.js", "model.js", "render.js", "map.js",
-  "rolls.js", "pdf-font.js", "pdf.js", "knowledge.js", "app.js"
+  "rolls.js", "pdf-font.js", "pdf.js", "knowledge.js", "updates.js", "app.js"
 ];
 const [shell, styles, license, versionText, ...parts] = await Promise.all([
   read(new URL("shell.html", import.meta.url)),
@@ -20,7 +20,7 @@ const [shell, styles, license, versionText, ...parts] = await Promise.all([
 const version = versionText.trim();
 if (!/^\d+\.\d+\.\d+$/u.test(version)) throw new Error("VERSION must use major.minor.patch");
 const html = shell
-  .replace("/*__VERSION__*/", version)
+  .replaceAll("/*__VERSION__*/", version)
   .replace("<!doctype html>", () => "<!doctype html>\n<!--\n" + license.trimEnd() + "\n\n\n-->")
   .replace("</style>", () => styles + "</style>")
   .replace("/*__SCRIPTS__*/", () => parts.join("\n\n"))

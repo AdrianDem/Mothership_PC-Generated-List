@@ -30,3 +30,25 @@ The [Arch package workflow](../.github/workflows/arch-release.yml) also installs
 
 Run `node scripts/version.mjs 1.0.2`, then `node frontend/build.mjs`, from the repository root to advance the shared version. The desktop metadata, Arch package version, and HTML version follow `VERSION`. Android signing and build instructions are in [android/README.md](../android/README.md).
 
+## Windows publisher and Authenticode
+
+Windows installer metadata uses **LogovoChertil by Adrian_Demoner**. To show that name as a verified publisher, sign with a trusted code-signing certificate whose verified subject displays that name.
+
+On Windows, make the certificate and its private key available in the current user's Personal certificate store. Install the project's Tauri prerequisites and generate the icons as above. Then, from the repository root in PowerShell 7, run:
+
+```powershell
+./desktop/build-signed-windows.ps1 -Thumbprint 'YOUR_CERTIFICATE_THUMBPRINT' -TimestampUrl 'YOUR_ISSUER_TIMESTAMP_URL'
+```
+
+The script verifies the signer and timestamp on both the application and the installer before printing the installer path. Signing establishes the publisher identity. SmartScreen can still warn while the file or publisher gains reputation.
+
+## SignPath Foundation release signing
+
+1. The repository owner submits the [SignPath Foundation application](https://signpath.org/apply) and confirms the required authentication and approval settings.
+2. In the approved SignPath project, connect GitHub.com and this repository. Add the artifact configuration [windows-nsis-v1.xml](signpath/windows-nsis-v1.xml) under slug `windows-nsis-v1`. The configuration declares the required `version` parameter. Select a signing policy that requires manual approval.
+3. Set GitHub Actions repository variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, and `SIGNPATH_POLICY_SLUG`. Store the submitter token in the GitHub Actions secret `SIGNPATH_API_TOKEN`.
+4. The Windows release job builds the NSIS installer, submits the GitHub-hosted artifact, and waits for approval. It publishes only the returned `setup.exe` after verification.
+
+Application details: **Flight Ledger**, MIT license. [Public source repository](https://github.com/AdrianDem/Mothership_PC-Generated-List) · [Existing Windows release](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.1) · [Code signing policy](../CODE_SIGNING.md).
+
+This workflow signs the outer Windows installer. The certificate flow for signing the installer payload can be extended separately when required by the signing provider.
