@@ -32,7 +32,8 @@ const guide = [
 ];
 
 function renderKnowledge() {
-  main.innerHTML = `<section class="hero"><h1>${t("knowledge")}</h1><p>${t("knowledgeIntro")}</p></section>
+  main.innerHTML = `<section class="hero"><h1>${t("knowledge")}</h1><p>${t("knowledgeIntro")}</p>
+    <div class="actions">${button("checkUpdates","checkUpdates")}</div></section>
     <div class="guide">${guide.map(([title,paragraphs],index)=>`<details class="panel" ${index===0?"open":""}>
       <summary>${esc(bi(title))}</summary>
       <div>${paragraphs.map(paragraph=>`<p>${esc(bi(paragraph))}</p>`).join("")}</div>

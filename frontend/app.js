@@ -339,6 +339,7 @@ async function handleAction(event) {
     switch(action) {
       case "nav": mainView=value;if(value==="crew")crewPage=[null];render({top:true});break;
       case "locale": language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
+      case "checkUpdates": await checkUpdates();break;
       case "light": light=!light;try{localStorage.setItem("flight-ledger-look",light?"light":"dark");}catch{}render();break;
       case "new": setupCharacter();break;
       case "custom": setupCharacter(true);break;

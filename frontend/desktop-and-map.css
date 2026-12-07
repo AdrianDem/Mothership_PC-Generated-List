@@ -41,6 +41,7 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 .guide details{display:block}
 .guide summary{cursor:pointer;font-weight:700}
 .guide details p{margin-block:10px;color:var(--text);max-width:76ch}
+#update-result a{overflow-wrap:anywhere}
 @media(max-width:500px){
   .main{padding-inline:12px;gap:14px}
   .hero,.panel,.empty,dialog{padding:12px}

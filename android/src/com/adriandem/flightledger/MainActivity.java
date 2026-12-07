@@ -33,6 +33,8 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String HOME = ORIGIN + "/index.html";
+    private static final String RELEASE_PATH = "/AdrianDem/Mothership_PC-Generated-List/releases";
+    private static final String RELEASE_API = "https://api.github.com/repos" + RELEASE_PATH + "/latest";
     private static final int OPEN_FILE = 1;
     private static final int SAVE_FILE = 2;
 
@@ -82,6 +84,8 @@ public final class MainActivity extends Activity {
             }
 
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (!request.isForMainFrame() && "GET".equals(request.getMethod()) &&
+                    RELEASE_API.equals(request.getUrl().toString())) return null;
                 return localAsset(request.getUrl());
             }
 
@@ -130,7 +134,7 @@ public final class MainActivity extends Activity {
             return new WebResourceResponse(mime, "UTF-8", 200, "OK",
                 Collections.singletonMap("Content-Security-Policy",
                     "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
-                    "connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"),
+                    "connect-src " + RELEASE_API + "; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"),
                 getAssets().open(asset, AssetManager.ACCESS_STREAMING));
         } catch (IOException error) {
             return missingAsset();
@@ -215,8 +219,11 @@ public final class MainActivity extends Activity {
     private void openReference(String url) {
         Uri uri = Uri.parse(url);
         String host = uri.getHost();
+        String path = uri.getEncodedPath();
+        boolean githubRelease = "github.com".equals(host) && path != null &&
+            path.matches(RELEASE_PATH + "(/download/app-v[0-9]+\\.[0-9]+\\.[0-9]+/(?:[a-zA-Z0-9._-]|%20)+)?");
         if (!"https".equals(uri.getScheme()) || uri.getPort() != -1 || uri.getUserInfo() != null ||
-            (!"www.tuesdayknightgames.com".equals(host) && !"www.mothershiprpg.ru".equals(host))) {
+            (!githubRelease && !"www.tuesdayknightgames.com".equals(host) && !"www.mothershiprpg.ru".equals(host))) {
             throw new IllegalArgumentException("Unsupported reference");
         }
         startActivity(new Intent(Intent.ACTION_VIEW, uri));
