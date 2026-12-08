@@ -13,7 +13,7 @@ jobs:
     name: Arch Linux x86_64
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,18 +45,8 @@ jobs:
               install -m644 "${packages[0]}" /out/
             '
 
-      - name: Publish the verified Arch package
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          packages=("$RUNNER_TEMP"/flight-ledger-arch/flight-ledger-*.pkg.tar.zst)
-          test "${#packages[@]}" -eq 1
-          filename="${packages[0]##*/}"
-          version="${filename#flight-ledger-}"
-          version="${version%%-*}"
-          test "$version" = "$(cat VERSION)"
-          sha256sum "${packages[0]}"
-          gh release upload "app-v$version" "${packages[0]}" --repo "$GITHUB_REPOSITORY"
-          gh release view "app-v$version" --repo "$GITHUB_REPOSITORY" --json assets \
-            --jq ".assets[] | select(.name == \"$filename\") | .url"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-106-arch
+          path: ${{ runner.temp }}/flight-ledger-arch/*.pkg.tar.zst
+          if-no-files-found: error
