@@ -101,7 +101,7 @@ function renderGm() {
     ${panel("gmCustomTables",gmCustomTables.length?gmTableCards(gmCustomTables,true):`<p class="muted">${t("gmNoCustom")}</p>`)}
     ${panel("gmHistory",'<div id="gm-history" class="guide"></div>')}
     ${panel("gmSources",`<div class="actions"><a href="https://www.mothershiprpg.ru/generators/navigation.html" target="_blank" rel="noopener noreferrer">${t("wiki")}</a>
-      <a href="https://www.tuesdayknightgames.com/products/mothership-wardens-operations-manual" target="_blank" rel="noopener noreferrer">Warden’s Operations Manual (EN)</a></div>`)}`;
+      <a href="https://www.tuesdayknightgames.com/products/mothership-wardens-operations-manual" target="_blank" rel="noopener noreferrer">Warden’s Operations Manual (EN)</a>${petWikiLink()}</div>`)}`;
   renderGmResults();
 }
 

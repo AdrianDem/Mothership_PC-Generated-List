@@ -1,46 +1,34 @@
 Object.assign(words,{
   gmTerrain:"Сгенерировать ландшафт|Generate landscape", gmTerrainType:"Тип ландшафта|Landscape type",
-  gmForest:"Лес|Forest", gmCanyon:"Каньон|Canyon", gmMarsh:"Болото|Marsh", gmOutpost:"Аванпост|Outpost",
   gmTerrainPet:"Поставить случайного питомца|Place a random pet", gmPetAdd:"Добавить питомца|Add a pet",
   gmPetType:"Питомец|Pet", gmRandom:"Случайный|Random", gmNoPetCell:"На карте нет свободной клетки для питомца.|There is no free cell for a pet.",
   gmCharacter:"Сгенерировать персонажа|Generate a character", gmCharacterTag:"Персонаж гейм-мастера|Game Master character",
-  gmCharacterName:"Имя (можно оставить пустым)|Name (optional)", gmCharacterHook:"Зацепка для отыгрыша|Roleplaying hook"
+  gmCharacterName:"Имя (можно оставить пустым)|Name (optional)", gmCharacterHook:"Зацепка для отыгрыша|Roleplaying hook",
+  petOrganic:"Органический питомец|Organic pet", petSynthetic:"Синтетический питомец|Synthetic pet",
+  petWiki:"Типы из вики|Wiki types", petOriginal:"Авторские питомцы|Original pets", petRulesLink:"Правила питомцев (RU)|Pet rules (RU)",
+  petInstincts:"Инстинкты|Instincts", petRestOrganic:"Преимущество на испытания отдыха|Advantage on Rest Saves",
+  petRestSynthetic:"+5 к испытаниям отдыха|+5 to Rest Saves"
 });
 
-const landscapeTypes={forest:"gmForest",canyon:"gmCanyon",marsh:"gmMarsh",outpost:"gmOutpost"};
-const petNames=["Доковый кот|Dock cat","Ремонтный робот|Repair robot","Белая птица|White bird",
-  "Лабораторная улитка|Lab snail","Карманный дрон|Pocket drone","Старый пёс|Old dog"];
+const petProfiles={organic:{label:"petOrganic",wounds:1,health:10,bonus:40,rest:"petRestOrganic"},
+  synthetic:{label:"petSynthetic",wounds:2,health:15,bonus:30,rest:"petRestSynthetic"}};
+const petSpecies=[["Доковый кот|Dock cat","organic"],["Ремонтный робот|Repair robot","synthetic"],["Белая птица|White bird","organic"],
+  ["Лабораторная улитка|Lab snail","organic"],["Карманный дрон|Pocket drone","synthetic"],["Старый пёс|Old dog","organic"]];
+const petWikiLink=()=>`<a href="https://www.mothershiprpg.ru/rules/equipment.html" target="_blank" rel="noopener noreferrer">${t("petRulesLink")}</a>`;
 
-function outpostTile(x,y,cols,rows,midX,midY) {
-  if(x===midX||y===midY)return "path";
-  if(x<2||y<2||x>=cols-2||y>=rows-2)return "sand";
-  if(x===midX-1||x===midX+1)return y===Math.floor((y<midY?midY:midY+rows)/2)?"door":"wall";
-  if(y===2||y===rows-3||y===midY-1||y===midY+1||x===2||x===cols-3)return "wall";
-  return "floor";
+function normalizePetStats(value) {
+  if(!own(petProfiles,value?.type)||!Number.isInteger(value.instincts))return null;
+  const {bonus}=petProfiles[value.type];
+  if(value.instincts<bonus+2||value.instincts>bonus+20)return null;
+  return {type:value.type,instincts:value.instincts};
 }
 
-function generateLandscapeTiles(kind,cols,rows) {
-  const tiles={};
-  const phase=Math.random()*2*Math.PI;
-  const midX=Math.floor(cols/2),midY=Math.floor(rows/2);
-  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++) {
-    const trail=midY+Math.round(Math.sin(x/4+phase)*Math.min(3,rows/6));
-    const distance=Math.abs(y-trail);
-    const patch=Math.sin(x/2+phase)+Math.cos(y/2-phase)+Math.random();
-    let tile;
-    switch(kind) {
-      case "outpost": tile=outpostTile(x,y,cols,rows,midX,midY);break;
-      case "canyon": tile=distance===0?"path":distance>=2+Math.floor(patch+2)?"rock":"sand";break;
-      case "marsh": {
-        const river=midX+Math.round(Math.sin(y/3+phase)*Math.min(4,cols/6));
-        tile=distance===0?"path":Math.abs(x-river)<2?"water":patch>1.3?"forest":"grass";
-        break;
-      }
-      default: tile=distance===0?"path":patch>1.1?"forest":patch<-1.15?"rock":"grass";
-    }
-    tiles[x+y*cols]=tile;
-  }
-  return tiles;
+function renderPetDetails(token) {
+  const stats=normalizePetStats(token.pet);
+  const profile=stats?petProfiles[stats.type]:null;
+  return `<div class="map-pet-details"><strong>${esc(token.name)}</strong>${profile?
+    `<p>${t(profile.label)} · ${t("health")} ${profile.health} · ${t("wounds")} ${profile.wounds} · ${t("petInstincts")} ${stats.instincts}</p>
+    <p class="muted">${t(profile.rest)} · ${petWikiLink()}</p>`:""}${token.detail?`<p>${esc(token.detail)}</p>`:""}</div>`;
 }
 
 function petMapToken(board,choice="",name="") {
@@ -48,15 +36,19 @@ function petMapToken(board,choice="",name="") {
   let cell=-1,best=Infinity;
   const middleX=(board.cols-1)/2,middleY=(board.rows-1)/2;
   for(let index=0;index<board.cols*board.rows;index++) {
-    if(occupied.has(index)||["wall","water","rock","forest"].includes(board.tiles?.[index]))continue;
+    if(occupied.has(index)||["wall","water","rock","forest","void","lava"].includes(board.tiles?.[index]))continue;
     const x=index%board.cols,y=Math.floor(index/board.cols);
     const distance=Math.abs(x-middleX)+Math.abs(y-middleY);
     if(distance<best){best=distance;cell=index;}
   }
   if(cell<0)return null;
-  const index=choice===""?die(petNames.length)-1:n(choice,0,petNames.length-1);
-  const table=gmTables.find(value=>value.id==="pet");
-  return {id:uuid(),kind:"pet",name:name||bi(petNames[index]),detail:bi(table.entries[index].text),
+  const type=choice||pick([...Object.keys(petProfiles),...petSpecies.map((_,index)=>String(index))]);
+  const index=own(petProfiles,type)?-1:n(type,0,petSpecies.length-1);
+  const profileType=index<0?type:petSpecies[index][1];
+  const profile=petProfiles[profileType];
+  const title=index<0?t(profile.label):bi(petSpecies[index][0]);
+  const detail=index<0?"":bi(gmTables.find(value=>value.id==="pet").entries[index].text);
+  return {id:uuid(),kind:"pet",name:name||title,detail,pet:{type:profileType,instincts:two()+profile.bonus},
     image:"",color:colors[3],x:cell%board.cols,y:Math.floor(cell/board.cols)};
 }
 
@@ -82,9 +74,11 @@ function createGmLandscape() {
 
 function chooseGmMapPet() {
   const id=map.id;
-  const options=option("","gmRandom","")+petNames.map((name,index)=>option(String(index),bi(name))).join("");
+  const wiki=Object.entries(petProfiles).map(([type,profile])=>option(type,profile.label)).join("");
+  const original=petSpecies.map(([name],index)=>option(String(index),bi(name))).join("");
+  const options=option("","gmRandom","")+`<optgroup label="${esc(t("petWiki"))}">${wiki}</optgroup><optgroup label="${esc(t("petOriginal"))}">${original}</optgroup>`;
   modalForm(t("gmPetAdd"),`<label>${t("gmPetType")}<select name="pet">${options}</select></label>
-    ${input("name","","text","maxlength=100")}`,async data=>{
+    ${input("name","","text","maxlength=100")}<p>${petWikiLink()}</p>`,async data=>{
     if(map?.id!==id)return;
     const board=structuredClone(map);
     const token=petMapToken(board,data.get("pet"),String(data.get("name")).trim());

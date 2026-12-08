@@ -24,7 +24,7 @@ SOFTWARE.
 
 
 -->
-<html lang="ru" data-version="1.0.9">
+<html lang="ru" data-version="1.0.10">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -134,6 +134,8 @@ body{isolation:isolate}
 .palette-wallpaper{position:absolute}
 .wallpaper-controls{display:grid;gap:8px}
 .wallpaper-controls input[type=range]{padding:0;min-height:32px;accent-color:var(--accent)}
+.wallpaper-color-tools,.wallpaper-sampler{display:grid;gap:8px}
+.wallpaper-sample-image canvas{display:block;max-width:100%;max-height:240px;width:auto;height:auto;margin-inline:auto;cursor:crosshair;border-radius:6px}
 @media print{#theme-wallpaper{display:none!important}}
 :root[data-look=custom]{color-scheme:var(--theme-scheme);--text:var(--base-text);--muted:var(--base-muted);--accent-ink:var(--base-ink);--danger:var(--base-danger);--line:var(--base-line)}
 :root[data-look=custom] :is(.hero,.panel,.row,.empty,.crew-menu,dialog){color:var(--text);--text:var(--panel-text);--muted:var(--panel-muted);--accent-ink:var(--panel-ink);--danger:var(--panel-danger);--line:var(--panel-line)}
@@ -166,6 +168,11 @@ body{isolation:isolate}
 .map-tile[data-type=rock]{background:#625d60}
 .map-tile[data-type=water]{background:#366c86}
 .map-tile[data-type=path]{background:#ad805a}
+.map-tile[data-type=void]{background:#161b28}
+.map-tile[data-type=metal]{background:#6e8796}
+.map-tile[data-type=ice]{background:#9cd8e9}
+.map-tile[data-type=lava]{background:#dc5933}
+.map-pet-details{display:grid;gap:4px;padding:10px;border:1px solid var(--line);border-radius:8px}
 .map-token{position:absolute;z-index:3;left:calc((var(--x) + .5)*100%/var(--cols));top:calc((var(--y) + .5)*100%/var(--rows));transform:translate(-50%,-50%);width:calc(88cqw/var(--cols));height:calc(88cqw/var(--cols));min-width:0;min-height:0;padding:0;line-height:1;border:2px solid var(--token);background:#171f20;border-radius:50%;color:var(--token);overflow:hidden;touch-action:none;cursor:grab}
 .map-token[aria-pressed=true]{border-color:#fff;outline:2px solid var(--token);outline-offset:1px}
 .map-token img{width:100%;height:100%;object-fit:cover;pointer-events:none}
@@ -219,7 +226,7 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 <div id="theme-wallpaper" aria-hidden="true" hidden></div>
 <div class="shell">
 <aside class="side">
-  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.9</small></div></div>
+  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.10</small></div></div>
   <nav id="nav"></nav>
   <div class="locale" id="locale"></div>
 </aside>
@@ -702,7 +709,8 @@ Object.assign(words,{
   mapColor:"Цвет жетона|Token color", mapImageError:"Выберите изображение PNG, JPEG, GIF, WebP или AVIF.|Choose a PNG, JPEG, GIF, WebP, or AVIF image.",
   mapFit:"Подогнать|Fit board", mapZoom:"Масштаб|Zoom", mapResize:"Настройки карты|Map settings", mapRemoveToken:"Убрать жетон|Remove token", mapDraw:"Рисовать карту|Draw the map", mapMove:"Двигать жетоны|Move tokens"
 });
-const terrainTypes={grass:"Трава|Grass",forest:"Растительность|Vegetation",sand:"Песок|Sand",rock:"Скалы|Rocks",water:"Вода|Water",path:"Тропа|Trail"};
+const terrainTypes={grass:"Трава|Grass",forest:"Растительность|Vegetation",sand:"Песок|Sand",rock:"Скалы|Rocks",water:"Вода|Water",path:"Тропа|Trail",
+  void:"Вакуум|Vacuum",metal:"Металл|Metal",ice:"Лёд|Ice",lava:"Лава|Lava"};
 const tileTypes={floor:"Пол|Floor",wall:"Стена|Wall",door:"Дверь|Door",erase:"Ластик|Erase",...terrainTypes};
 let brush="", maps=[], map=null, selectedToken="", mapZoom=1, mapRenderSerial=0;
 const mapDb=new Promise((resolve,reject)=>{
@@ -757,6 +765,7 @@ function drawMap() {
   const coordinates=scroll?[scroll.scrollLeft,scroll.scrollTop]:[0,0];
   if(!map){ area.innerHTML=`<div class="empty"><p>${t("mapEmpty")}</p></div>`; return; }
   const board=map;
+  const pet=board.tokens.find(token=>token.id===selectedToken&&token.kind==="pet");
   const terrain=appMode==="gm"||Object.values(board.tiles||{}).some(type=>own(terrainTypes,type));
   area.innerHTML=`<section class="panel"><div class="toolbar"><label>${t("mapName")}<select id="map-picker">
       ${maps.map(row=>option(row.id,row.name,board.id)).join("")}</select></label><div class="actions">
@@ -774,6 +783,7 @@ function drawMap() {
       title="${esc(token.detail?`${token.name} — ${token.detail}`:token.name)}" aria-label="${esc(token.name)}" data-token="${token.id}"
       style="--x:${token.x};--y:${token.y};--token:${token.color}">${token.image?`<img alt="" src="${esc(token.image)}">`:token.kind==="pet"?"🐾":esc(Array.from(token.name)[0]||"•")}</button>`).join("")}</div></div>
       <div class="actions">${board.tokens.map(token=>button(token.name,"mapSelect",token.id,"",`aria-pressed="${token.id===selectedToken}"`)).join("")}</div>
+      ${pet?renderPetDetails(pet):""}
       </section>`;
   $("#map-scroll").scrollTo(...coordinates);
 }
@@ -786,7 +796,7 @@ function normalizeMap(data) {
     tokens:data.tokens.filter(token=>token&&typeof token==="object").map(token=>({
       id:uuid(),name:str(token.name,100)||t("unnamed"),color:colors.includes(token.color)?token.color:colors[0],
       image:validImage(token.image)?token.image:"",x:n(token.x,0,cols-1),y:n(token.y,0,rows-1),
-      ...(token.kind==="pet"?{kind:"pet",detail:str(token.detail,300)}:{})
+      ...(token.kind==="pet"?{kind:"pet",detail:str(token.detail,300),pet:normalizePetStats(token.pet)}:{})
     }))};
 }
 async function updateMap(board, refresh=false) {
@@ -1439,12 +1449,13 @@ const guide = [
     "В «Экипаже» нажмите правой кнопкой на строку персонажа или выберите «⋯». В меню можно открыть редактирование, удалить выбранного персонажа с подтверждением или импортировать лист из JSON.|In Crew, right-click a character or select ⋯. Use the menu to edit, confirm deletion of the selected character, or import a sheet from JSON.",
     "Откройте персонажа в разделе «Экипаж». Кнопками «−» и «+» меняйте здоровье, раны, стресс и броню. Крупное число на карточке стресса показывает текущее значение, а подпись ниже — минимум персонажа. Предел по правилам равен 20. Для изменения максимального здоровья, статуса и других полей откройте «Редактировать». Портрет можно загрузить прямо на листе.|Open a character in Crew. Use − and + to track Health, Wounds, Stress, and Armor. The large Stress number is the current value, and the caption below shows the character’s minimum. The rules cap Stress at 20. To change maximum Health, status, or other fields, choose Edit. You can upload a portrait directly from the sheet.",
     "Счётчики, отметки навыков и броски сохраняются сразу. Для полей в окне редактирования и записей в журнале нажмите «Сохранить».|Counters, skill selections, and rolls are saved immediately. Choose Save when editing profile fields or journal entries.",
-    "В «Настройки → Оформление» выберите тему или нажмите «Настроить оформление», чтобы изменить цвета и загрузить картинку на фон. Отрегулируйте видимость картинки в предпросмотре и нажмите «Сохранить». Чтобы вернуть фон без картинки, выберите «Убрать картинку» и сохраните изменения.|In Settings → Appearance, choose a theme or open Customize appearance to change colors and load a background image. Adjust the image visibility in the preview and choose Save. To return to a plain background, choose Remove image and save your changes."
+    "В «Настройки → Оформление» загрузите картинку. Выберите, для чего нужен цвет, нажмите «Пипетка с картинки» и укажите точку на изображении. «Подобрать цвета» предложит фон, цвет карточек и акцент на основе картинки. Проверьте палитру в предпросмотре и нажмите «Сохранить».|In Settings → Appearance, load an image. Choose which color to change, select Pick from image, then click the spot to sample. Match colors to image suggests a background, card color, and accent. Review the preview and choose Save."
   ]],
   ["Панель гейм-мастера|Game Master panel",[
     "На вкладке «Дом» выберите «Гейм-мастер» и откройте панель. Нажмите «Бросить» на любой таблице, чтобы получить число и результат. «Посмотреть таблицу» показывает все диапазоны. «Собрать сцену» сразу бросает на контракт, место, встречу и осложнение. Результаты остаются в истории на этом устройстве.|From Home, select Game Master and open the panel. Choose Roll on a table to see the number and outcome. View table shows all ranges. Build a scene rolls a contract, a location, an encounter, and a complication at once. Results stay in the local history.",
     "Чтобы добавить свою таблицу, укажите название и кость. Каждая строка начинается с числа или диапазона, после него идёт текст результата. Отделяйте поля вертикальной чертой. Второй язык необязателен. Для d6 можно разбить исходы на 1–3 и 4–6. Для d100 (00–99) заполните значения от 00 до 99 без повторов и пропусков. Свои таблицы можно редактировать и удалять.|To add your own table, enter a title and select a die. Each line starts with a number or range, followed by its outcome. Separate fields with a vertical bar. A second language is optional. For d6, you can split outcomes into 1–3 and 4–6. For d100 (00–99), cover 00 through 99 without gaps or overlaps. Custom tables can be edited and deleted.",
-    "Нажмите «Сгенерировать ландшафт», выберите лес, каньон, болото или аванпост и укажите размеры сетки. По желанию сразу поставьте случайного питомца. Карта откроется в «Картах», где можно менять клетки, перетаскивать жетоны и добавить ещё питомцев через «Добавить питомца». Чтобы передать карту игрокам, создайте код карты. Для новых типов местности на другом устройстве нужна версия 1.0.9 или новее.|Choose Generate landscape, pick a forest, canyon, marsh, or outpost, and set the grid size. You can place a random pet immediately. The map opens in Maps, where you can edit tiles, drag tokens, and add more pets using Add a pet. Make a map code to share it with players. New terrain types require version 1.0.9 or later on the receiving device.",
+    "Нажмите «Сгенерировать ландшафт», выберите один из двенадцати типов и укажите размеры сетки. Орбитальная база, корабль-призрак и подводный бункер имеют разные планы. Карта откроется в «Картах», где можно менять клетки и перетаскивать жетоны. Чтобы передать карту игрокам, создайте код карты. Для новых клеток местности на другом устройстве нужна версия 1.0.10 или новее.|Choose Generate landscape, pick one of twelve types, and set the grid size. The orbital base, derelict ship, and underwater bunker have different layouts. The map opens in Maps, where you can edit tiles and drag tokens. Make a map code to share it with players. The new terrain tiles require version 1.0.10 or later on the receiving device.",
+    "В «Картах» нажмите «Добавить питомца». Можно выбрать органического или синтетического питомца из правил вики, авторского спутника или случайный вариант. Выделите жетон, чтобы посмотреть здоровье, раны и выпавшие инстинкты. Характеристики передаются вместе с кодом карты.|In Maps, choose Add a pet. Pick an organic or synthetic pet from the wiki rules, an original companion, or a random option. Select its token to see Health, Wounds, and rolled Instincts. These stats travel with the map code.",
     "Нажмите «Сгенерировать персонажа», чтобы получить героя для отыгрыша. Класс и имя можно указать или оставить генератору. Приложение бросит характеристики и сохранит снаряжение и зацепку для отыгрыша. Лист будет в «Экипаже» с пометкой «Персонаж гейм-мастера». В режиме игрока эти листы скрыты.|Choose Generate a character to make someone for the Game Master to play. Pick a class and name or let the generator choose them. The app rolls stats and saves starting gear and a roleplaying hook. The sheet appears in Crew marked Game Master character. Player mode hides these sheets."
   ]],
   ["Снаряжение, навыки и журнал|Gear, skills, and journal",[
@@ -1612,6 +1623,116 @@ async function optimizeWallpaper(file) {
 
 
 Object.assign(words,{
+  wallpaperColorField:"Выбрать цвет для|Pick a color for",
+  wallpaperPipette:"Пипетка с картинки|Pick from image", wallpaperScreenPipette:"Пипетка с экрана|Pick from screen",
+  wallpaperAutoPalette:"Подобрать цвета|Match colors to image", wallpaperPickHelp:"Нажмите на нужное место картинки.|Click the spot you want to sample.",
+  wallpaperSampleError:"Не удалось взять цвет. Выберите непрозрачный участок картинки.|Could not pick that color. Choose an opaque area of the image.",
+  wallpaperScreenError:"Системная пипетка недоступна. Можно взять цвет с картинки.|Screen color picking is unavailable. You can pick from the image."
+});
+
+const colorHex=channels=>"#"+channels.map(value=>Math.round(value).toString(16).padStart(2,"0")).join("");
+
+async function wallpaperCanvas(editor) {
+  if(editor.canvas)return editor.canvas;
+  const blob=editor.blob, image=new Image();
+  image.src=editor.url;
+  await image.decode();
+  if(paletteEditor!==editor||editor.blob!==blob)return null;
+  const scale=Math.min(1,600/Math.max(image.naturalWidth,image.naturalHeight));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  canvas.getContext("2d",{willReadFrequently:true}).drawImage(image,0,0,canvas.width,canvas.height);
+  editor.canvas=canvas;
+  return canvas;
+}
+
+function showWallpaperSampler(editor,canvas) {
+  const sampler=editor.form.querySelector(".wallpaper-sampler");
+  sampler.querySelector(".wallpaper-sample-image").replaceChildren(canvas);
+  sampler.hidden=false;
+  canvas.setAttribute("aria-label",t("wallpaperPickHelp"));
+  canvas.onclick=event=>{
+    const bounds=canvas.getBoundingClientRect();
+    const x=clamp(Math.floor((event.clientX-bounds.left)*canvas.width/bounds.width),0,canvas.width-1);
+    const y=clamp(Math.floor((event.clientY-bounds.top)*canvas.height/bounds.height),0,canvas.height-1);
+    const [red,green,blue,alpha]=canvas.getContext("2d").getImageData(x,y,1,1).data;
+    if(alpha<127){formError("wallpaperSampleError");return;}
+    setWallpaperColor(editor,colorHex([red,green,blue]));
+    sampler.hidden=true;
+    editor.form.querySelector('[data-action="wallpaperPipette"]').focus();
+  };
+  canvas.scrollIntoView({block:"nearest"});
+}
+
+function setWallpaperColor(editor,color) {
+  const field=editor.form.elements.wallpaperColorField.value;
+  editor.form.elements[field].value=color;
+  editor.form.querySelector("#form-error").hidden=true;
+  renderPalettePreview(editor.form);
+}
+
+async function pickWallpaperColor(screen=false) {
+  const editor=paletteEditor;
+  if(screen) {
+    try {
+      const {sRGBHex}=await new window.EyeDropper().open();
+      if(paletteEditor===editor)setWallpaperColor(editor,sRGBHex);
+    } catch(error) {
+      if(paletteEditor===editor&&error.name!=="AbortError")formError("wallpaperScreenError");
+    }
+    return;
+  }
+  try {
+    const canvas=await wallpaperCanvas(editor);
+    if(canvas)showWallpaperSampler(editor,canvas);
+  } catch {if(paletteEditor===editor)formError("wallpaperSampleError");}
+}
+
+function samplePalette(canvas,light) {
+  const {width,height}=canvas;
+  const pixels=canvas.getContext("2d").getImageData(0,0,width,height).data;
+  const buckets=new Map();
+  for(let i=0;i<pixels.length;i+=16) {
+    if(pixels[i+3]<127)continue;
+    const red=pixels[i],green=pixels[i+1],blue=pixels[i+2];
+    const key=(red>>4)*256+(green>>4)*16+(blue>>4);
+    const bucket=buckets.get(key)??{count:0,sum:[0,0,0]};
+    bucket.count++;
+    bucket.sum[0]+=red;bucket.sum[1]+=green;bucket.sum[2]+=blue;
+    buckets.set(key,bucket);
+  }
+  const colors=[...buckets.values()].sort((a,b)=>b.count-a.count);
+  if(!colors.length)return null;
+  const dominant=colors[0];
+  let accent=dominant,bestScore=-1;
+  for(const sample of colors) {
+    const channels=sample.sum.map(value=>value/sample.count);
+    const saturation=Math.max(...channels)-Math.min(...channels);
+    const score=saturation*Math.sqrt(sample.count/dominant.count);
+    if(score>bestScore){accent=sample;bestScore=score;}
+  }
+  const base=colorHex(dominant.sum.map(value=>value/dominant.count));
+  const accentColor=colorHex(accent.sum.map(value=>value/accent.count));
+  return {background:mixColors(base,light?"#f0f3f6":"#111719",0.72),
+    panel:mixColors(base,light?"#ffffff":"#27313a",0.65),accent:mixColors(accentColor,light?"#111719":"#ffffff",0.18)};
+}
+
+async function matchWallpaperPalette() {
+  const editor=paletteEditor;
+  try {
+    const canvas=await wallpaperCanvas(editor);
+    if(!canvas)return;
+    const colors=samplePalette(canvas,luminance(editor.form.elements.background.value)>0.179);
+    if(!colors){formError("wallpaperSampleError");return;}
+    for(const [key,value] of Object.entries(colors))editor.form.elements[key].value=value;
+    editor.form.querySelector("#form-error").hidden=true;
+    renderPalettePreview(editor.form);
+  } catch {if(paletteEditor===editor)formError("wallpaperSampleError");}
+}
+
+
+Object.assign(words,{
   themeDark:"Тёмная|Dark", themeLight:"Светлая|Light", themeSystem:"Системная|System", themeCustom:"Своя|Custom",
   editPalette:"Настроить оформление|Customize appearance", paletteBackground:"Цвет фона|Background color", palettePanel:"Карточки|Cards",
   paletteAccent:"Акцент|Accent", palettePreview:"Предпросмотр|Preview", paletteReset:"Цвета по умолчанию|Reset colors",
@@ -1712,6 +1833,9 @@ function renderPalettePreview(form) {
   paintWallpaper(preview.querySelector(".palette-wallpaper"),paletteEditor.url,opacity);
   form.querySelector("#wallpaper-opacity-field").hidden=!paletteEditor.blob;
   form.querySelector('[data-action="removeWallpaper"]').hidden=!paletteEditor.blob;
+  form.querySelector('[data-action="wallpaperPipette"]').hidden=!paletteEditor.blob;
+  form.querySelector('[data-action="wallpaperAutoPalette"]').hidden=!paletteEditor.blob;
+  form.querySelector(".wallpaper-color-tools").hidden=!paletteEditor.blob&&typeof window.EyeDropper!=="function";
 }
 
 function resetPalettePreview() {
@@ -1724,6 +1848,9 @@ function setPaletteImage(editor,blob) {
   if(editor.url)URL.revokeObjectURL(editor.url);
   editor.blob=blob;
   editor.url=blob?URL.createObjectURL(blob):"";
+  editor.canvas=null;
+  editor.form.querySelector(".wallpaper-sampler").hidden=true;
+  editor.form.querySelector(".wallpaper-sample-image").replaceChildren();
   renderPalettePreview(editor.form);
 }
 
@@ -1758,9 +1885,14 @@ async function editPalette() {
   await wallpaperReady;
   const fields=Object.entries(paletteFields).map(([key,label])=>
     `<label>${t(label)}<input type="color" name="${key}" value="${esc(customPalette[key])}"></label>`).join("");
+  const targets=Object.entries(paletteFields).map(([key,label])=>option(key,label,"accent")).join("");
   modalForm(t("editPalette"),`<div class="palette-fields">${fields}</div><div class="wallpaper-controls">
     <div class="actions">${button("wallpaperChoose","pickWallpaper")}${button("wallpaperRemove","removeWallpaper")}</div>
-    <label id="wallpaper-opacity-field">${t("wallpaperOpacity")}<input type="range" name="wallpaperOpacity" min="15" max="85" value="${wallpaper?.opacity??defaultWallpaperOpacity}"></label></div>
+    <label id="wallpaper-opacity-field">${t("wallpaperOpacity")}<input type="range" name="wallpaperOpacity" min="15" max="85" value="${wallpaper?.opacity??defaultWallpaperOpacity}"></label>
+    <div class="wallpaper-color-tools"><label>${t("wallpaperColorField")}<select name="wallpaperColorField">${targets}</select></label>
+      <div class="actions">${button("wallpaperPipette","wallpaperPipette")}${typeof window.EyeDropper==="function"?button("wallpaperScreenPipette","wallpaperScreenPipette"):""}
+      ${button("wallpaperAutoPalette","wallpaperAutoPalette")}</div></div></div>
+    <div class="wallpaper-sampler" hidden><p>${t("wallpaperPickHelp")}</p><div class="wallpaper-sample-image"></div></div>
     <div class="palette-preview"><div class="palette-wallpaper" aria-hidden="true" hidden></div><div class="palette-card"><strong>${t("palettePreview")}</strong>
     <span class="palette-sample">${t("paletteExample")}</span></div></div>`,async data=>{
     const palette=readPalette(data);
@@ -1773,7 +1905,7 @@ async function editPalette() {
     selectTheme("custom");
   },button("paletteReset","resetPalette"));
   const form=modal.querySelector("form");
-  const editor={form,blob:null,url:"",request:0};
+  const editor={form,blob:null,url:"",canvas:null,request:0};
   paletteEditor=editor;
   modal.addEventListener("close",()=>{
     if(editor.url)URL.revokeObjectURL(editor.url);
@@ -2084,7 +2216,7 @@ function renderGm() {
     ${panel("gmCustomTables",gmCustomTables.length?gmTableCards(gmCustomTables,true):`<p class="muted">${t("gmNoCustom")}</p>`)}
     ${panel("gmHistory",'<div id="gm-history" class="guide"></div>')}
     ${panel("gmSources",`<div class="actions"><a href="https://www.mothershiprpg.ru/generators/navigation.html" target="_blank" rel="noopener noreferrer">${t("wiki")}</a>
-      <a href="https://www.tuesdayknightgames.com/products/mothership-wardens-operations-manual" target="_blank" rel="noopener noreferrer">Warden’s Operations Manual (EN)</a></div>`)}`;
+      <a href="https://www.tuesdayknightgames.com/products/mothership-wardens-operations-manual" target="_blank" rel="noopener noreferrer">Warden’s Operations Manual (EN)</a>${petWikiLink()}</div>`)}`;
   renderGmResults();
 }
 
@@ -2136,48 +2268,129 @@ function handleGmAction(action,id) {
 
 
 Object.assign(words,{
-  gmTerrain:"Сгенерировать ландшафт|Generate landscape", gmTerrainType:"Тип ландшафта|Landscape type",
   gmForest:"Лес|Forest", gmCanyon:"Каньон|Canyon", gmMarsh:"Болото|Marsh", gmOutpost:"Аванпост|Outpost",
-  gmTerrainPet:"Поставить случайного питомца|Place a random pet", gmPetAdd:"Добавить питомца|Add a pet",
-  gmPetType:"Питомец|Pet", gmRandom:"Случайный|Random", gmNoPetCell:"На карте нет свободной клетки для питомца.|There is no free cell for a pet.",
-  gmCharacter:"Сгенерировать персонажа|Generate a character", gmCharacterTag:"Персонаж гейм-мастера|Game Master character",
-  gmCharacterName:"Имя (можно оставить пустым)|Name (optional)", gmCharacterHook:"Зацепка для отыгрыша|Roleplaying hook"
+  gmOrbitalBase:"Орбитальная база|Orbital base", gmDerelict:"Корабль-призрак|Derelict ship", gmAsteroidMine:"Астероидная шахта|Asteroid mine",
+  gmLaboratory:"Исследовательская лаборатория|Research laboratory", gmUnderwaterBunker:"Подводный бункер|Underwater bunker",
+  gmFloodedCity:"Затопленный город|Flooded city", gmIceStation:"Ледовая станция|Ice station", gmVolcano:"Вулканическая кальдера|Volcanic caldera"
 });
 
-const landscapeTypes={forest:"gmForest",canyon:"gmCanyon",marsh:"gmMarsh",outpost:"gmOutpost"};
-const petNames=["Доковый кот|Dock cat","Ремонтный робот|Repair robot","Белая птица|White bird",
-  "Лабораторная улитка|Lab snail","Карманный дрон|Pocket drone","Старый пёс|Old dog"];
+const landscapeTypes={forest:"gmForest",canyon:"gmCanyon",marsh:"gmMarsh",outpost:"gmOutpost",
+  orbital:"gmOrbitalBase",derelict:"gmDerelict",mine:"gmAsteroidMine",lab:"gmLaboratory",
+  bunker:"gmUnderwaterBunker",flooded:"gmFloodedCity",ice:"gmIceStation",volcano:"gmVolcano"};
 
-function outpostTile(x,y,cols,rows,midX,midY) {
+function outpostTile({x,y,cols,rows,midX,midY},outside) {
   if(x===midX||y===midY)return "path";
-  if(x<2||y<2||x>=cols-2||y>=rows-2)return "sand";
+  if(x<1||y<1||x>=cols-1||y>=rows-1)return outside;
   if(x===midX-1||x===midX+1)return y===Math.floor((y<midY?midY:midY+rows)/2)?"door":"wall";
-  if(y===2||y===rows-3||y===midY-1||y===midY+1||x===2||x===cols-3)return "wall";
+  if(y===1||y===rows-2||y===midY-1||y===midY+1||x===1||x===cols-2)return "wall";
   return "floor";
 }
+
+function orbitalTile({x,y,cols,rows,midX,midY,dx,dy}) {
+  if(x===0||y===0||x===cols-1||y===rows-1)return "void";
+  if(dx===0||dy===0)return "metal";
+  const spoke=dx<=1||dy<=1;
+  if(spoke)return "wall";
+  const dock=(dx>=Math.max(2,midX-3)&&dy<=3)||(dy>=Math.max(2,midY-3)&&dx<=3);
+  if(!dock)return "void";
+  if(dx===2||dy===2)return (x+y)%3===0?"door":"metal";
+  return x===1||y===1||x===cols-2||y===rows-2?"wall":"floor";
+}
+
+function derelictTile({x,y,cols,midY,dy,rows,patch}) {
+  const half=Math.min(midY-1,2+Math.floor(Math.sin(Math.PI*x/(cols-1))*rows/3));
+  if(x===0||x===cols-1||dy>half)return "void";
+  if(dy===half)return patch>2.6?"void":"wall";
+  if(dy===0)return "metal";
+  if(x%5===0)return dy===1?"door":"wall";
+  return patch>1.8?"metal":"floor";
+}
+
+function laboratoryTile({x,y,cols,rows,dy}) {
+  if(x===0||y===0||x===cols-1||y===rows-1)return "wall";
+  if(dy===0)return "metal";
+  if(dy===1)return x%5===2?"door":"wall";
+  if(x%5===0)return "wall";
+  return x%5===3&&y%3===0?"metal":"floor";
+}
+
+function bunkerTile({x,y,dx,dy,midY,midX}) {
+  const halfWidth=midX-2, halfHeight=midY-2;
+  if(dx>halfWidth||dy>halfHeight)return x===midX&&y>midY?"metal":"water";
+  if(dy===halfHeight||dx===halfWidth)return x===midX&&y>midY?"door":"wall";
+  if(dx===0||dy===0)return "metal";
+  if(dx===1)return dy===1?"door":"wall";
+  return (x+2*y)%7===0?"metal":"floor";
+}
+
+const terrainStyles={
+  forest:({distance,patch})=>distance===0?"path":patch>1.1?"forest":patch<-1.15?"rock":"grass",
+  canyon:({distance,patch})=>distance===0?"path":distance>=2+Math.floor(patch+2)?"rock":"sand",
+  marsh:({distance,x,y,midX,phase,cols,patch})=>{
+    const river=midX+Math.round(Math.sin(y/3+phase)*Math.min(4,cols/6));
+    return distance===0?"path":Math.abs(x-river)<2?"water":patch>1.3?"forest":"grass";
+  },
+  outpost:cell=>outpostTile(cell,"sand"), orbital:orbitalTile, derelict:derelictTile,
+  mine:({distance,dx,y,patch})=>distance===0||dx===1?"metal":patch>0.8?"rock":y%4===0?"path":"sand",
+  lab:laboratoryTile, bunker:bunkerTile,
+  flooded:({x,y,dx,dy})=>{
+    if(dx===0||dy===0)return "metal";
+    if(x%6===0||y%5===0)return "water";
+    if(x%6===1||y%5===1)return "wall";
+    return "floor";
+  },
+  ice:cell=>{
+    const tile=outpostTile(cell,"ice");
+    return tile==="ice"&&cell.patch>1.8?"rock":tile;
+  },
+  volcano:({distance,patch})=>distance===0?"path":patch>0.4?"lava":patch<-0.65?"rock":"sand"
+};
 
 function generateLandscapeTiles(kind,cols,rows) {
   const tiles={};
   const phase=Math.random()*2*Math.PI;
   const midX=Math.floor(cols/2),midY=Math.floor(rows/2);
+  const style=own(terrainStyles,kind)?terrainStyles[kind]:terrainStyles.forest;
   for(let y=0;y<rows;y++)for(let x=0;x<cols;x++) {
     const trail=midY+Math.round(Math.sin(x/4+phase)*Math.min(3,rows/6));
-    const distance=Math.abs(y-trail);
     const patch=Math.sin(x/2+phase)+Math.cos(y/2-phase)+Math.random();
-    let tile;
-    switch(kind) {
-      case "outpost": tile=outpostTile(x,y,cols,rows,midX,midY);break;
-      case "canyon": tile=distance===0?"path":distance>=2+Math.floor(patch+2)?"rock":"sand";break;
-      case "marsh": {
-        const river=midX+Math.round(Math.sin(y/3+phase)*Math.min(4,cols/6));
-        tile=distance===0?"path":Math.abs(x-river)<2?"water":patch>1.3?"forest":"grass";
-        break;
-      }
-      default: tile=distance===0?"path":patch>1.1?"forest":patch<-1.15?"rock":"grass";
-    }
-    tiles[x+y*cols]=tile;
+    tiles[x+y*cols]=style({x,y,cols,rows,midX,midY,dx:Math.abs(x-midX),dy:Math.abs(y-midY),distance:Math.abs(y-trail),patch,phase});
   }
   return tiles;
+}
+
+
+Object.assign(words,{
+  gmTerrain:"Сгенерировать ландшафт|Generate landscape", gmTerrainType:"Тип ландшафта|Landscape type",
+  gmTerrainPet:"Поставить случайного питомца|Place a random pet", gmPetAdd:"Добавить питомца|Add a pet",
+  gmPetType:"Питомец|Pet", gmRandom:"Случайный|Random", gmNoPetCell:"На карте нет свободной клетки для питомца.|There is no free cell for a pet.",
+  gmCharacter:"Сгенерировать персонажа|Generate a character", gmCharacterTag:"Персонаж гейм-мастера|Game Master character",
+  gmCharacterName:"Имя (можно оставить пустым)|Name (optional)", gmCharacterHook:"Зацепка для отыгрыша|Roleplaying hook",
+  petOrganic:"Органический питомец|Organic pet", petSynthetic:"Синтетический питомец|Synthetic pet",
+  petWiki:"Типы из вики|Wiki types", petOriginal:"Авторские питомцы|Original pets", petRulesLink:"Правила питомцев (RU)|Pet rules (RU)",
+  petInstincts:"Инстинкты|Instincts", petRestOrganic:"Преимущество на испытания отдыха|Advantage on Rest Saves",
+  petRestSynthetic:"+5 к испытаниям отдыха|+5 to Rest Saves"
+});
+
+const petProfiles={organic:{label:"petOrganic",wounds:1,health:10,bonus:40,rest:"petRestOrganic"},
+  synthetic:{label:"petSynthetic",wounds:2,health:15,bonus:30,rest:"petRestSynthetic"}};
+const petSpecies=[["Доковый кот|Dock cat","organic"],["Ремонтный робот|Repair robot","synthetic"],["Белая птица|White bird","organic"],
+  ["Лабораторная улитка|Lab snail","organic"],["Карманный дрон|Pocket drone","synthetic"],["Старый пёс|Old dog","organic"]];
+const petWikiLink=()=>`<a href="https://www.mothershiprpg.ru/rules/equipment.html" target="_blank" rel="noopener noreferrer">${t("petRulesLink")}</a>`;
+
+function normalizePetStats(value) {
+  if(!own(petProfiles,value?.type)||!Number.isInteger(value.instincts))return null;
+  const {bonus}=petProfiles[value.type];
+  if(value.instincts<bonus+2||value.instincts>bonus+20)return null;
+  return {type:value.type,instincts:value.instincts};
+}
+
+function renderPetDetails(token) {
+  const stats=normalizePetStats(token.pet);
+  const profile=stats?petProfiles[stats.type]:null;
+  return `<div class="map-pet-details"><strong>${esc(token.name)}</strong>${profile?
+    `<p>${t(profile.label)} · ${t("health")} ${profile.health} · ${t("wounds")} ${profile.wounds} · ${t("petInstincts")} ${stats.instincts}</p>
+    <p class="muted">${t(profile.rest)} · ${petWikiLink()}</p>`:""}${token.detail?`<p>${esc(token.detail)}</p>`:""}</div>`;
 }
 
 function petMapToken(board,choice="",name="") {
@@ -2185,15 +2398,19 @@ function petMapToken(board,choice="",name="") {
   let cell=-1,best=Infinity;
   const middleX=(board.cols-1)/2,middleY=(board.rows-1)/2;
   for(let index=0;index<board.cols*board.rows;index++) {
-    if(occupied.has(index)||["wall","water","rock","forest"].includes(board.tiles?.[index]))continue;
+    if(occupied.has(index)||["wall","water","rock","forest","void","lava"].includes(board.tiles?.[index]))continue;
     const x=index%board.cols,y=Math.floor(index/board.cols);
     const distance=Math.abs(x-middleX)+Math.abs(y-middleY);
     if(distance<best){best=distance;cell=index;}
   }
   if(cell<0)return null;
-  const index=choice===""?die(petNames.length)-1:n(choice,0,petNames.length-1);
-  const table=gmTables.find(value=>value.id==="pet");
-  return {id:uuid(),kind:"pet",name:name||bi(petNames[index]),detail:bi(table.entries[index].text),
+  const type=choice||pick([...Object.keys(petProfiles),...petSpecies.map((_,index)=>String(index))]);
+  const index=own(petProfiles,type)?-1:n(type,0,petSpecies.length-1);
+  const profileType=index<0?type:petSpecies[index][1];
+  const profile=petProfiles[profileType];
+  const title=index<0?t(profile.label):bi(petSpecies[index][0]);
+  const detail=index<0?"":bi(gmTables.find(value=>value.id==="pet").entries[index].text);
+  return {id:uuid(),kind:"pet",name:name||title,detail,pet:{type:profileType,instincts:two()+profile.bonus},
     image:"",color:colors[3],x:cell%board.cols,y:Math.floor(cell/board.cols)};
 }
 
@@ -2219,9 +2436,11 @@ function createGmLandscape() {
 
 function chooseGmMapPet() {
   const id=map.id;
-  const options=option("","gmRandom","")+petNames.map((name,index)=>option(String(index),bi(name))).join("");
+  const wiki=Object.entries(petProfiles).map(([type,profile])=>option(type,profile.label)).join("");
+  const original=petSpecies.map(([name],index)=>option(String(index),bi(name))).join("");
+  const options=option("","gmRandom","")+`<optgroup label="${esc(t("petWiki"))}">${wiki}</optgroup><optgroup label="${esc(t("petOriginal"))}">${original}</optgroup>`;
   modalForm(t("gmPetAdd"),`<label>${t("gmPetType")}<select name="pet">${options}</select></label>
-    ${input("name","","text","maxlength=100")}`,async data=>{
+    ${input("name","","text","maxlength=100")}<p>${petWikiLink()}</p>`,async data=>{
     if(map?.id!==id)return;
     const board=structuredClone(map);
     const token=petMapToken(board,data.get("pet"),String(data.get("name")).trim());
@@ -2666,6 +2885,9 @@ async function handleAction(event) {
       case "resetPalette": resetPalettePreview();break;
       case "pickWallpaper": choosePaletteWallpaper();break;
       case "removeWallpaper": removePaletteWallpaper();break;
+      case "wallpaperPipette": await pickWallpaperColor();break;
+      case "wallpaperScreenPipette": await pickWallpaperColor(true);break;
+      case "wallpaperAutoPalette": await matchWallpaperPalette();break;
       case "appMode": changeAppMode(value);break;
       case "gmRoll":
       case "gmScene":

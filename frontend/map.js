@@ -9,7 +9,8 @@ Object.assign(words,{
   mapColor:"Цвет жетона|Token color", mapImageError:"Выберите изображение PNG, JPEG, GIF, WebP или AVIF.|Choose a PNG, JPEG, GIF, WebP, or AVIF image.",
   mapFit:"Подогнать|Fit board", mapZoom:"Масштаб|Zoom", mapResize:"Настройки карты|Map settings", mapRemoveToken:"Убрать жетон|Remove token", mapDraw:"Рисовать карту|Draw the map", mapMove:"Двигать жетоны|Move tokens"
 });
-const terrainTypes={grass:"Трава|Grass",forest:"Растительность|Vegetation",sand:"Песок|Sand",rock:"Скалы|Rocks",water:"Вода|Water",path:"Тропа|Trail"};
+const terrainTypes={grass:"Трава|Grass",forest:"Растительность|Vegetation",sand:"Песок|Sand",rock:"Скалы|Rocks",water:"Вода|Water",path:"Тропа|Trail",
+  void:"Вакуум|Vacuum",metal:"Металл|Metal",ice:"Лёд|Ice",lava:"Лава|Lava"};
 const tileTypes={floor:"Пол|Floor",wall:"Стена|Wall",door:"Дверь|Door",erase:"Ластик|Erase",...terrainTypes};
 let brush="", maps=[], map=null, selectedToken="", mapZoom=1, mapRenderSerial=0;
 const mapDb=new Promise((resolve,reject)=>{
@@ -64,6 +65,7 @@ function drawMap() {
   const coordinates=scroll?[scroll.scrollLeft,scroll.scrollTop]:[0,0];
   if(!map){ area.innerHTML=`<div class="empty"><p>${t("mapEmpty")}</p></div>`; return; }
   const board=map;
+  const pet=board.tokens.find(token=>token.id===selectedToken&&token.kind==="pet");
   const terrain=appMode==="gm"||Object.values(board.tiles||{}).some(type=>own(terrainTypes,type));
   area.innerHTML=`<section class="panel"><div class="toolbar"><label>${t("mapName")}<select id="map-picker">
       ${maps.map(row=>option(row.id,row.name,board.id)).join("")}</select></label><div class="actions">
@@ -81,6 +83,7 @@ function drawMap() {
       title="${esc(token.detail?`${token.name} — ${token.detail}`:token.name)}" aria-label="${esc(token.name)}" data-token="${token.id}"
       style="--x:${token.x};--y:${token.y};--token:${token.color}">${token.image?`<img alt="" src="${esc(token.image)}">`:token.kind==="pet"?"🐾":esc(Array.from(token.name)[0]||"•")}</button>`).join("")}</div></div>
       <div class="actions">${board.tokens.map(token=>button(token.name,"mapSelect",token.id,"",`aria-pressed="${token.id===selectedToken}"`)).join("")}</div>
+      ${pet?renderPetDetails(pet):""}
       </section>`;
   $("#map-scroll").scrollTo(...coordinates);
 }
@@ -93,7 +96,7 @@ function normalizeMap(data) {
     tokens:data.tokens.filter(token=>token&&typeof token==="object").map(token=>({
       id:uuid(),name:str(token.name,100)||t("unnamed"),color:colors.includes(token.color)?token.color:colors[0],
       image:validImage(token.image)?token.image:"",x:n(token.x,0,cols-1),y:n(token.y,0,rows-1),
-      ...(token.kind==="pet"?{kind:"pet",detail:str(token.detail,300)}:{})
+      ...(token.kind==="pet"?{kind:"pet",detail:str(token.detail,300),pet:normalizePetStats(token.pet)}:{})
     }))};
 }
 async function updateMap(board, refresh=false) {

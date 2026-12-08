@@ -416,6 +416,9 @@ async function handleAction(event) {
       case "resetPalette": resetPalettePreview();break;
       case "pickWallpaper": choosePaletteWallpaper();break;
       case "removeWallpaper": removePaletteWallpaper();break;
+      case "wallpaperPipette": await pickWallpaperColor();break;
+      case "wallpaperScreenPipette": await pickWallpaperColor(true);break;
+      case "wallpaperAutoPalette": await matchWallpaperPalette();break;
       case "appMode": changeAppMode(value);break;
       case "gmRoll":
       case "gmScene":

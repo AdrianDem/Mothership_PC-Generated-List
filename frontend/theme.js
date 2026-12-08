@@ -99,6 +99,9 @@ function renderPalettePreview(form) {
   paintWallpaper(preview.querySelector(".palette-wallpaper"),paletteEditor.url,opacity);
   form.querySelector("#wallpaper-opacity-field").hidden=!paletteEditor.blob;
   form.querySelector('[data-action="removeWallpaper"]').hidden=!paletteEditor.blob;
+  form.querySelector('[data-action="wallpaperPipette"]').hidden=!paletteEditor.blob;
+  form.querySelector('[data-action="wallpaperAutoPalette"]').hidden=!paletteEditor.blob;
+  form.querySelector(".wallpaper-color-tools").hidden=!paletteEditor.blob&&typeof window.EyeDropper!=="function";
 }
 
 function resetPalettePreview() {
@@ -111,6 +114,9 @@ function setPaletteImage(editor,blob) {
   if(editor.url)URL.revokeObjectURL(editor.url);
   editor.blob=blob;
   editor.url=blob?URL.createObjectURL(blob):"";
+  editor.canvas=null;
+  editor.form.querySelector(".wallpaper-sampler").hidden=true;
+  editor.form.querySelector(".wallpaper-sample-image").replaceChildren();
   renderPalettePreview(editor.form);
 }
 
@@ -145,9 +151,14 @@ async function editPalette() {
   await wallpaperReady;
   const fields=Object.entries(paletteFields).map(([key,label])=>
     `<label>${t(label)}<input type="color" name="${key}" value="${esc(customPalette[key])}"></label>`).join("");
+  const targets=Object.entries(paletteFields).map(([key,label])=>option(key,label,"accent")).join("");
   modalForm(t("editPalette"),`<div class="palette-fields">${fields}</div><div class="wallpaper-controls">
     <div class="actions">${button("wallpaperChoose","pickWallpaper")}${button("wallpaperRemove","removeWallpaper")}</div>
-    <label id="wallpaper-opacity-field">${t("wallpaperOpacity")}<input type="range" name="wallpaperOpacity" min="15" max="85" value="${wallpaper?.opacity??defaultWallpaperOpacity}"></label></div>
+    <label id="wallpaper-opacity-field">${t("wallpaperOpacity")}<input type="range" name="wallpaperOpacity" min="15" max="85" value="${wallpaper?.opacity??defaultWallpaperOpacity}"></label>
+    <div class="wallpaper-color-tools"><label>${t("wallpaperColorField")}<select name="wallpaperColorField">${targets}</select></label>
+      <div class="actions">${button("wallpaperPipette","wallpaperPipette")}${typeof window.EyeDropper==="function"?button("wallpaperScreenPipette","wallpaperScreenPipette"):""}
+      ${button("wallpaperAutoPalette","wallpaperAutoPalette")}</div></div></div>
+    <div class="wallpaper-sampler" hidden><p>${t("wallpaperPickHelp")}</p><div class="wallpaper-sample-image"></div></div>
     <div class="palette-preview"><div class="palette-wallpaper" aria-hidden="true" hidden></div><div class="palette-card"><strong>${t("palettePreview")}</strong>
     <span class="palette-sample">${t("paletteExample")}</span></div></div>`,async data=>{
     const palette=readPalette(data);
@@ -160,7 +171,7 @@ async function editPalette() {
     selectTheme("custom");
   },button("paletteReset","resetPalette"));
   const form=modal.querySelector("form");
-  const editor={form,blob:null,url:"",request:0};
+  const editor={form,blob:null,url:"",canvas:null,request:0};
   paletteEditor=editor;
   modal.addEventListener("close",()=>{
     if(editor.url)URL.revokeObjectURL(editor.url);
