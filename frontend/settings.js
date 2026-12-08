@@ -1,7 +1,7 @@
 Object.assign(words,{
   settings:"Настройки|Settings", updates:"Обновления|Updates", appMode:"Режим приложения|App mode",
-  modePlayer:"Игрок|Player", modeGm:"ГМ|Warden", gmEnableHelp:"В режиме ГМ доступен раздел генераторов событий.|Warden mode adds an event generator section.",
-  home:"Дом|Home", homeCrew:"Открыть экипаж|Open crew", homeGm:"Открыть пульт ГМ|Open Warden console",
+  modePlayer:"Игрок|Player", modeGm:"Гейм-мастер|Game Master", gmEnableHelp:"Гейм-мастеру доступна панель генераторов и карт.|Game Master mode adds event and map generators.",
+  home:"Дом|Home", homeCrew:"Открыть экипаж|Open crew", homeGm:"Открыть панель гейм-мастера|Open Game Master panel",
   settingsVersion:"Версия приложения|App version",
   settingsStorage:"Сохранение персонажей|Character storage",
   characterFolderHelp:"Выберите папку для автосохранения копий листов. Приложение хранит рабочие данные на устройстве, а в выбранной папке обновляет отдельный JSON каждого персонажа. Эти файлы можно импортировать обратно.|Choose a folder for automatic character copies. The app keeps its working data on this device and updates one JSON per character in the chosen folder. These files can be imported back into the app.",
@@ -20,6 +20,7 @@ function changeAppMode(value) {
   if(value!=="player"&&value!=="gm")return;
   try {localStorage.setItem("flight-ledger-mode",value);} catch {notify("storageError");}
   appMode=value;
+  if(value==="player"&&current?.controller==="gm")current=null;
   render();
   main.querySelector(`[data-action="appMode"][data-value="${value}"]`)?.focus();
 }

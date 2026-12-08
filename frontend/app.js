@@ -412,11 +412,16 @@ async function handleAction(event) {
       case "locale": language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
       case "checkUpdates": await checkUpdates();break;
       case "theme": selectTheme(value);break;
-      case "editPalette": editPalette();break;
+      case "editPalette": await editPalette();break;
       case "resetPalette": resetPalettePreview();break;
+      case "pickWallpaper": choosePaletteWallpaper();break;
+      case "removeWallpaper": removePaletteWallpaper();break;
       case "appMode": changeAppMode(value);break;
       case "gmRoll":
       case "gmScene":
+      case "gmTerrain":
+      case "gmCharacter":
+      case "gmMapPet":
       case "gmViewTable":
       case "gmEditTable":
       case "gmRemoveTable": if(appMode==="gm")handleGmAction(action,value);break;
@@ -450,7 +455,7 @@ async function handleAction(event) {
       case "editCrew":
       case "open": {
         const c=await readRecord("crew",value);
-        if(c){
+        if(c&&visibleCrewMember(c)){
           current=c;mainView="profile";tab="sheet";catalogQuery="";render({top:true});
           if(action==="editCrew")editDetails();
         }
@@ -508,7 +513,7 @@ async function handleAction(event) {
       case "preset": $("#dice-form [name=expression]").value=value;$("#dice-form").requestSubmit();break;
       case "import": chooseFile(".json,application/json",importCharacters);break;
       case "export": backup([current]);break;
-      case "backup": backup(await readBackup());break;
+      case "backup": backup((await readBackup()).filter(visibleCrewMember));break;
       case "print": printCharacter();break;
       case "pdf": {
         try {

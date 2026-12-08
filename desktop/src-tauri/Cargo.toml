@@ -1,6 +1,6 @@
 [package]
 name = "flight-ledger"
-version = "1.0.8"
+version = "1.0.9"
 description = "Offline character and map companion for Mothership 1e"
 edition = "2021"
 license = "MIT"

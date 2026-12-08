@@ -1,8 +1,10 @@
 Object.assign(words,{
   themeDark:"Тёмная|Dark", themeLight:"Светлая|Light", themeSystem:"Системная|System", themeCustom:"Своя|Custom",
-  editPalette:"Настроить цвета|Customize colors", paletteBackground:"Фон|Background", palettePanel:"Карточки|Cards",
+  editPalette:"Настроить оформление|Customize appearance", paletteBackground:"Цвет фона|Background color", palettePanel:"Карточки|Cards",
   paletteAccent:"Акцент|Accent", palettePreview:"Предпросмотр|Preview", paletteReset:"Цвета по умолчанию|Reset colors",
-  paletteExample:"Пример кнопки|Sample button"
+  paletteExample:"Пример кнопки|Sample button", wallpaperChoose:"Выбрать картинку|Choose image",
+  wallpaperRemove:"Убрать картинку|Remove image", wallpaperOpacity:"Видимость картинки|Image visibility",
+  wallpaperInvalid:"Не удалось открыть картинку. Выберите изображение до 32 МБ, которое поддерживает браузер.|Could not open the image. Choose a browser-supported image under 32 MB."
 });
 
 const themes={dark:"themeDark",light:"themeLight",system:"themeSystem",custom:"themeCustom"};
@@ -87,10 +89,16 @@ function readPalette(data) {
   return normalizePalette(Object.fromEntries(Object.keys(paletteDefaults).map(key=>[key,data.get(key)])));
 }
 
+let paletteEditor=null;
+
 function renderPalettePreview(form) {
   const preview=form.querySelector(".palette-preview");
   for(const [property,value] of Object.entries(paletteTokens(readPalette(new FormData(form)))))
     preview.style.setProperty(property,value);
+  const opacity=Number(form.elements.wallpaperOpacity.value);
+  paintWallpaper(preview.querySelector(".palette-wallpaper"),paletteEditor.url,opacity);
+  form.querySelector("#wallpaper-opacity-field").hidden=!paletteEditor.blob;
+  form.querySelector('[data-action="removeWallpaper"]').hidden=!paletteEditor.blob;
 }
 
 function resetPalettePreview() {
@@ -99,18 +107,65 @@ function resetPalettePreview() {
   renderPalettePreview(form);
 }
 
-function editPalette() {
+function setPaletteImage(editor,blob) {
+  if(editor.url)URL.revokeObjectURL(editor.url);
+  editor.blob=blob;
+  editor.url=blob?URL.createObjectURL(blob):"";
+  renderPalettePreview(editor.form);
+}
+
+function choosePaletteWallpaper() {
+  const editor=paletteEditor;
+  chooseFile("image/*,.svg,.bmp,.ico",async file=>{
+    if(paletteEditor!==editor||!editor.form.isConnected)return;
+    const request=++editor.request;
+    const save=editor.form.querySelector('[type="submit"]');
+    save.disabled=true;
+    try {
+      const blob=await optimizeWallpaper(file);
+      if(paletteEditor===editor&&editor.request===request&&editor.form.isConnected) {
+        editor.form.querySelector("#form-error").hidden=true;
+        setPaletteImage(editor,blob);
+      }
+    } catch {
+      if(paletteEditor===editor&&editor.request===request&&editor.form.isConnected)formError("wallpaperInvalid");
+    } finally {if(paletteEditor===editor&&editor.request===request)save.disabled=false;}
+  });
+}
+
+function removePaletteWallpaper() {
+  const editor=paletteEditor;
+  editor.request++;
+  editor.form.querySelector('[type="submit"]').disabled=false;
+  editor.form.querySelector("#form-error").hidden=true;
+  setPaletteImage(editor,null);
+}
+
+async function editPalette() {
+  await wallpaperReady;
   const fields=Object.entries(paletteFields).map(([key,label])=>
     `<label>${t(label)}<input type="color" name="${key}" value="${esc(customPalette[key])}"></label>`).join("");
-  modalForm(t("editPalette"),`<div class="palette-fields">${fields}</div>
-    <div class="palette-preview"><div class="palette-card"><strong>${t("palettePreview")}</strong>
-    <span class="palette-sample">${t("paletteExample")}</span></div></div>`,data=>{
+  modalForm(t("editPalette"),`<div class="palette-fields">${fields}</div><div class="wallpaper-controls">
+    <div class="actions">${button("wallpaperChoose","pickWallpaper")}${button("wallpaperRemove","removeWallpaper")}</div>
+    <label id="wallpaper-opacity-field">${t("wallpaperOpacity")}<input type="range" name="wallpaperOpacity" min="15" max="85" value="${wallpaper?.opacity??defaultWallpaperOpacity}"></label></div>
+    <div class="palette-preview"><div class="palette-wallpaper" aria-hidden="true" hidden></div><div class="palette-card"><strong>${t("palettePreview")}</strong>
+    <span class="palette-sample">${t("paletteExample")}</span></div></div>`,async data=>{
     const palette=readPalette(data);
+    const opacity=n(data.get("wallpaperOpacity"),15,85), blob=paletteEditor.blob;
+    if(blob!== (wallpaper?.blob??null)||(blob&&opacity!==wallpaper?.opacity)) {
+      try {await saveWallpaper(blob?{blob,opacity}:null);} catch {formError("storageError");return false;}
+    }
     try {localStorage.setItem(paletteStorage,JSON.stringify(palette));} catch {formError("storageError");return false;}
     customPalette=palette;
     selectTheme("custom");
   },button("paletteReset","resetPalette"));
   const form=modal.querySelector("form");
+  const editor={form,blob:null,url:"",request:0};
+  paletteEditor=editor;
+  modal.addEventListener("close",()=>{
+    if(editor.url)URL.revokeObjectURL(editor.url);
+    if(paletteEditor===editor)paletteEditor=null;
+  },{once:true});
   form.addEventListener("input",()=>renderPalettePreview(form));
-  renderPalettePreview(form);
+  setPaletteImage(editor,wallpaper?.blob??null);
 }

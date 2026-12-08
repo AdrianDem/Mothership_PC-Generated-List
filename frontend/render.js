@@ -75,7 +75,7 @@ async function loadCrew() {
     const paging=next||crewPage.length>1;
     const cards=rows.map(c=>`<div class="row crew-row"><button type="button" class="crew-open" data-action="open" data-value="${esc(c.id)}">
       ${avatar(c)}<span class="rowText"><strong>${esc(nameOf(c))}</strong>
-      <small>${bi(classes[c.role].name)} · ${t(c.status)} · ${t("score")} ${c.score}</small></span><span aria-hidden="true">↗</span></button>
+      <small>${bi(classes[c.role].name)} · ${t(c.status)} · ${t("score")} ${c.score}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</small></span><span aria-hidden="true">↗</span></button>
       ${button("⋯","crewMenu",c.id,"crew-menu-trigger",`aria-label="${esc(t("crewActions")+": "+nameOf(c))}" aria-haspopup="menu" aria-expanded="false"`)}</div>`).join("");
     area.innerHTML=(cards?`<div class="crew-list">${cards}</div>`:`<div class="empty"><h2>${t(search||statusFilter||paging?"nothing":"empty")}</h2></div>`)+
       (paging?`<div class="title-line" style="margin-top:12px">${button("prev","prev","","",crewPage.length<=1?"disabled":"")}
@@ -99,7 +99,7 @@ function renderProfile() {
   const c=current;
   main.innerHTML=`<div class="title-line">${button("← "+t("back"),"nav","crew")}<span class="eyebrow">${t("savedHere")}</span></div>
     <section class="hero"><div class="profile-head actions">${avatar(c,true)}
-    <div><p class="eyebrow">${bi(classes[c.role].name)} · ${t(c.status)}</p><h1>${esc(nameOf(c))}</h1>${c.pronouns?`<p>${esc(c.pronouns)}</p>`:""}</div></div>
+    <div><p class="eyebrow">${bi(classes[c.role].name)} · ${t(c.status)}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</p><h1>${esc(nameOf(c))}</h1>${c.pronouns?`<p>${esc(c.pronouns)}</p>`:""}</div></div>
     <div class="actions">${button("edit","edit")}${button("export","export")}${button("downloadPdf","pdf","","primary")}${button("print","print")}${button("portrait","portrait")}</div></section>
     <div class="tabs" aria-label="${t("sheet")}">${["sheet","gear","skills","journal"].map(key=>button(key,"tab",key,"",`aria-pressed="${key===tab}"`)).join("")}</div>`;
   if(tab==="sheet") renderSheet(c);

@@ -1,7 +1,7 @@
 Object.assign(words,{
-  gm:"ГМ|Warden", gmTitle:"Пульт ГМ|Warden console", gmIntro:"Бросайте по таблицам или соберите сцену из контракта, места, встречи и осложнения.|Roll on a table or build a scene from a contract, location, encounter and complication.",
+  gm:"Гейм-мастер|Game Master", gmTitle:"Панель гейм-мастера|Game Master panel", gmIntro:"Бросайте по таблицам или соберите сцену из контракта, места, встречи и осложнения.|Roll on a table or build a scene from a contract, location, encounter and complication.",
   gmScene:"Собрать сцену|Build a scene", gmTables:"Таблицы событий|Event tables", gmResult:"Последний бросок|Latest roll", gmNoResult:"Результат появится после броска.|Roll a table to see the result here.",
-  gmViewTable:"Посмотреть таблицу|View table", gmHistory:"История ГМ|Warden history", gmNoHistory:"Предыдущих бросков пока нет.|No earlier rolls yet.", gmSources:"Материалы для ГМ|Warden references",
+  gmViewTable:"Посмотреть таблицу|View table", gmHistory:"История гейм-мастера|Game Master history", gmNoHistory:"Предыдущих бросков пока нет.|No earlier rolls yet.", gmSources:"Материалы для гейм-мастера|Game Master references",
   gmCustomTables:"Свои таблицы|Custom tables", gmAddTable:"Добавить таблицу|Add table", gmEditTable:"Редактировать таблицу|Edit table", gmRemoveTable:"Удалить таблицу?|Delete this table?",
   gmTableName:"Название таблицы|Table name", gmTableDie:"Кость|Die", gmTableRows:"Строки таблицы|Table rows",
   gmTableInvalid:"Проверьте название и заполните весь диапазон без пропусков и пересечений. Максимум 300 знаков на язык в строке.|Enter a name and cover the full range without gaps or overlaps. Each outcome can contain up to 300 characters per language.",
@@ -94,7 +94,8 @@ function gmTableCards(tables,custom=false) {
 
 function renderGm() {
   main.innerHTML=`<section class="hero"><h1>${t("gmTitle")}</h1><p>${t("gmIntro")}</p>
-    <div class="actions">${button("gmScene","gmScene","","primary")}${button("gmAddTable","gmEditTable")}</div></section>
+    <div class="actions">${button("gmScene","gmScene","","primary")}${button("gmTerrain","gmTerrain")}
+    ${button("gmCharacter","gmCharacter")}${button("gmAddTable","gmEditTable")}</div></section>
     ${panel("gmResult",'<div id="gm-current" tabindex="-1" aria-live="polite"></div>')}
     ${panel("gmTables",gmTableCards(gmTables))}
     ${panel("gmCustomTables",gmCustomTables.length?gmTableCards(gmCustomTables,true):`<p class="muted">${t("gmNoCustom")}</p>`)}
@@ -140,6 +141,9 @@ function handleGmAction(action,id) {
   switch(action) {
     case "gmRoll": if(table)addGmRoll([table]);break;
     case "gmScene": addGmRoll(["contract","location","encounter","incident"].map(key=>gmTables.find(table=>table.id===key)));break;
+    case "gmTerrain": createGmLandscape();break;
+    case "gmCharacter": generateGmCharacter();break;
+    case "gmMapPet": if(map)chooseGmMapPet();break;
     case "gmViewTable": if(table)viewGmTable(table);break;
     case "gmEditTable": if(!id||custom)editGmTable(custom);break;
     case "gmRemoveTable": if(custom)modalForm(t("gmRemoveTable"),`<p>${esc(custom.title)}</p>`,()=>

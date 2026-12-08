@@ -68,6 +68,7 @@ function draftCharacter(role, boost, custom=false) {
 function normalize(v) {
   if (!v || typeof v !== "object" || !own(classes,v.role) || !v.stats || typeof v.stats !== "object") throw Error("record");
   const c = {id:uuid(),updated:Date.now(),role:v.role,status:statuses.includes(v.status)?v.status:"active"};
+  if(v.controller==="gm")c.controller="gm";
   for (const key of ["name","player","pronouns","generatedName","trinket","patch","trinketPair","patchPair"]) c[key]=str(v[key],240);
   for (const key of ["notes","conditions","training"]) c[key]=str(v[key]);
   c.portrait = /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(v.portrait||"") ? str(v.portrait,250000) : "";
@@ -124,8 +125,8 @@ async function writeRecords(records, deletedId) {
     if (deletedId) { full.delete(deletedId); listing.delete(deletedId); }
     for (const record of records) {
       full.put(record);
-      const {id,updated,role,status,name,generatedName,score}=record;
-      listing.put({id,updated,role,status,name,generatedName,score});
+      const {id,updated,role,status,name,generatedName,score,controller}=record;
+      listing.put({id,updated,role,status,name,generatedName,score,controller});
     }
   });
   await mirrorCharacterChanges(records,deletedId);
@@ -136,6 +137,7 @@ function characterBackup(records) {
 }
 
 const pageSize=24;
+const visibleCrewMember=character=>character.controller!=="gm"||appMode==="gm";
 async function readPage(start, search, status) {
   const base=await db;
   return new Promise((resolve,reject)=>{
@@ -148,7 +150,7 @@ async function readPage(start, search, status) {
       if (!cursor) { resolve({rows,next:null}); return; }
       const c=cursor.value;
       const haystack=(c.name+" "+c.generatedName+" "+classes[c.role].name).toLowerCase();
-      if ((!status||status===c.status)&&haystack.includes(search)) {
+      if (visibleCrewMember(c)&&(!status||status===c.status)&&haystack.includes(search)) {
         if (rows.length===pageSize) { resolve({rows,next:[rows.at(-1).updated,rows.at(-1).id]}); return; }
         rows.push(c);
       }

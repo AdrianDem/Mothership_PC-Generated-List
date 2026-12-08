@@ -52,7 +52,8 @@ app = replaceOnce(app, browserDownload, "");
 app = replaceOnce(app, '  download("flight-ledger-"+(records.length===1?"character":"backup")+".json",',
   '  return download("flight-ledger-"+(records.length===1?"character":"backup")+".json",');
 app = replaceOnce(app, 'case "export": backup([current]);break;', 'case "export": await backup([current]);break;');
-app = replaceOnce(app, 'case "backup": backup(await readBackup());break;', 'case "backup": await backup(await readBackup());break;');
+app = replaceOnce(app, 'case "backup": backup((await readBackup()).filter(visibleCrewMember));break;',
+  'case "backup": await backup((await readBackup()).filter(visibleCrewMember));break;');
 app = replaceOnce(app, '          download(filename+".pdf",buildCharacterPdf(current),"application/pdf");',
   '          await download(filename+".pdf",buildCharacterPdf(current),"application/pdf");');
 app = replaceOnce(app, 'case "downloadCode": download("flight-ledger-map.txt",activeMapCode,"text/plain");break;',
