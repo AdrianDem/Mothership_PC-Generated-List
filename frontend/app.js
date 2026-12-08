@@ -412,6 +412,8 @@ async function handleAction(event) {
       case "locale": language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
       case "checkUpdates": await checkUpdates();break;
       case "theme": selectTheme(value);break;
+      case "editPalette": editPalette();break;
+      case "resetPalette": resetPalettePreview();break;
       case "appMode": changeAppMode(value);break;
       case "gmRoll":
       case "gmScene":

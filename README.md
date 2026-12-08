@@ -40,7 +40,7 @@ sudo pacman -U ./flight-ledger-1.0.5-1-x86_64.pkg.tar.zst
 
 ## Экипаж и броски
 
-В **Настройки → Режим приложения** можно выбрать **ГМ**. Пульт ГМ даёт восемь авторских таблиц, броски по своим диапазонам и генератор сцены из четырёх бросков. История ГМ сохраняется локально. Для работы по материалам системы есть ссылки на русскоязычные генераторы и Warden’s Operations Manual.
+Приложение открывается на вкладке **Дом**, где можно выбрать **Игрок** или **ГМ**. Пульт ГМ даёт восемь авторских таблиц, броски по своим диапазонам и генератор сцены из четырёх бросков. История ГМ сохраняется локально. Для работы по материалам системы есть ссылки на русскоязычные генераторы и Warden’s Operations Manual. Свои цвета фона, карточек и акцента можно сохранить через **Настройки → Оформление → Настроить цвета**.
 
 - **Персонажи.** Пошаговое и ручное создание, случайный персонаж в один клик, собственные портреты и отсутствие программного лимита на число листов.
 - **Имена.** Нажмите **Сгенерировать имя** рядом с полем имени при пошаговом или ручном создании. Вариант можно заменить новым или отредактировать.
@@ -108,7 +108,7 @@ Run `node frontend/build.mjs` to assemble the standalone `Flight Ledger.html` fr
 
 ## Crew and dice
 
-Choose **Warden** under **Settings → App mode** to open the Warden console. Roll on eight original tables, add your own ranges, or build a scene using four rolls. Warden history is stored locally. The console links to the Russian generators and Warden’s Operations Manual.
+The app opens on **Home**, where you can choose **Player** or **Warden**. Roll on eight original tables, add your own ranges, or build a scene using four rolls. Warden history is stored locally. The console links to the Russian generators and Warden’s Operations Manual. Save your own background, card, and accent colors in **Settings → Appearance → Customize colors**.
 
 - **Characters.** Create them step by step, enter their details manually, or generate one in a single click. You can upload custom portraits and create as many character sheets as you need.
 - **Names.** Click **Generate name** beside the name field during guided or manual character creation. You can generate another name or edit the suggestion.

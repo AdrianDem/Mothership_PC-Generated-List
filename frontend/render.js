@@ -21,7 +21,7 @@ const panel=(key,body)=>`<section class="panel"><h2>${t(key)}</h2>${body}</secti
 const modes=["normal","advantage","disadvantage"];
 const modeOptions=mode=>modes.map(key=>option(key,key,mode)).join("");
 const classOptions=key=>bilingualOptions(Object.entries(classes).map(([id,value])=>[id,value.name]),key);
-let mainView="crew", tab="sheet", current=null, crewPage=[null], nextPage=null, search="", statusFilter="";
+let mainView="home", tab="sheet", current=null, crewPage=[null], nextPage=null, search="", statusFilter="";
 let listRequest=0, searchTimer, noticeTimer, catalogQuery="", freeRolls=[], diceMode="normal", diceForm="1d100";
 const main=$("#main"), modal=$("#dialog");
 function notify(key, extra="") {
@@ -37,9 +37,10 @@ function render({top=false}={}) {
   document.documentElement.lang=language;
   applyTheme();
   $("#nav").setAttribute("aria-label",language==="ru"?"Разделы":"Sections");
-  $("#nav").innerHTML=["crew","dice","maps","reference","knowledge",...(appMode==="gm"?["gm"]:[]),"settings"].map(key=>button(key,"nav",key,"",
+  $("#nav").innerHTML=["home","crew","dice","maps","reference","knowledge",...(appMode==="gm"?["gm"]:[]),"settings"].map(key=>button(key,"nav",key,"",
     (mainView===key||(key==="crew"&&mainView==="profile"))?'aria-current="page"':"")).join("");
   $("#locale").innerHTML=["ru","en"].map(key=>button(key.toUpperCase(),"locale",key,"",`aria-pressed="${key===language}"`)).join("");
+  if (mainView==="home") renderHome();
   if (mainView==="crew") renderCrew();
   if (mainView==="profile") renderProfile();
   if (mainView==="dice") renderDice();

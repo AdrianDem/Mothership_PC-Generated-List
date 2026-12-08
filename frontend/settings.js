@@ -1,7 +1,7 @@
 Object.assign(words,{
   settings:"Настройки|Settings", updates:"Обновления|Updates", appMode:"Режим приложения|App mode",
   modePlayer:"Игрок|Player", modeGm:"ГМ|Warden", gmEnableHelp:"В режиме ГМ доступен раздел генераторов событий.|Warden mode adds an event generator section.",
-  themeDark:"Тёмная|Dark", themeLight:"Светлая|Light", themeSystem:"Системная|System",
+  home:"Дом|Home", homeCrew:"Открыть экипаж|Open crew", homeGm:"Открыть пульт ГМ|Open Warden console",
   settingsVersion:"Версия приложения|App version",
   settingsStorage:"Сохранение персонажей|Character storage",
   characterFolderHelp:"Выберите папку для автосохранения копий листов. Приложение хранит рабочие данные на устройстве, а в выбранной папке обновляет отдельный JSON каждого персонажа. Эти файлы можно импортировать обратно.|Choose a folder for automatic character copies. The app keeps its working data on this device and updates one JSON per character in the chosen folder. These files can be imported back into the app.",
@@ -13,7 +13,6 @@ Object.assign(words,{
   characterFolderReadError:"Не удалось прочитать настройку папки.|Could not read the folder setting."
 });
 
-const themes={dark:"themeDark",light:"themeLight",system:"themeSystem"};
 let appMode="player";
 try { if(localStorage.getItem("flight-ledger-mode")==="gm")appMode="gm"; } catch {}
 
@@ -25,26 +24,15 @@ function changeAppMode(value) {
   main.querySelector(`[data-action="appMode"][data-value="${value}"]`)?.focus();
 }
 
-const systemTheme=window.matchMedia("(prefers-color-scheme: light)");
-let theme="dark";
-try {
-  const savedTheme=localStorage.getItem("flight-ledger-look");
-  if(own(themes,savedTheme))theme=savedTheme;
-} catch {}
-
-function applyTheme() {
-  document.documentElement.dataset.look=theme==="system"?(systemTheme.matches?"light":"dark"):theme;
+function modeButtons() {
+  return [["player","modePlayer"],["gm","modeGm"]].map(([value,label])=>
+    button(label,"appMode",value,"",`aria-pressed="${appMode===value}"`)).join("");
 }
-if(systemTheme.addEventListener)systemTheme.addEventListener("change",applyTheme);
-else systemTheme.addListener(applyTheme);
 
-function selectTheme(value) {
-  if(!own(themes,value))return;
-  theme=value;
-  try {localStorage.setItem("flight-ledger-look",theme);} catch {}
-  applyTheme();
-  for(const button of main.querySelectorAll('[data-action="theme"]'))
-    button.setAttribute("aria-pressed",String(button.dataset.value===theme));
+function renderHome() {
+  main.innerHTML=`<section class="hero orbit"><h1>${t("home")}</h1>
+    <div><h2>${t("appMode")}</h2><div class="actions home-modes">${modeButtons()}</div></div>
+    <div class="actions">${appMode==="gm"?button("homeGm","nav","gm","primary"):button("homeCrew","nav","crew","primary")}</div></section>`;
 }
 
 const folderSupported=typeof window.__TAURI__?.core?.invoke==="function";
@@ -117,13 +105,11 @@ function renderCharacterFolder() {
 function renderSettings() {
   const themeButtons=Object.entries(themes).map(([value,label])=>
     button(label,"theme",value,"",`aria-pressed="${theme===value}"`)).join("");
-  const modeButtons=[["player","modePlayer"],["gm","modeGm"]].map(([value,label])=>
-    button(label,"appMode",value,"",`aria-pressed="${appMode===value}"`)).join("");
   main.innerHTML=`<section class="hero"><h1>${t("settings")}</h1></section>
     <div class="settings-grid">${panel("updates",`<p>${t("settingsVersion")} <b>${esc(document.documentElement.dataset.version)}</b></p>
       <div class="actions">${button("checkUpdates","checkUpdates","","primary")}</div>`)}
-    ${panel("appMode",`<p class="muted">${t("gmEnableHelp")}</p><div class="actions">${modeButtons}</div>`)}
-    ${panel("display",`<div class="actions">${themeButtons}</div>`)}
+    ${panel("appMode",`<p class="muted">${t("gmEnableHelp")}</p><div class="actions">${modeButtons()}</div>`)}
+    ${panel("display",`<div class="actions">${themeButtons}</div><div class="actions">${button("editPalette","editPalette")}</div>`)}
     ${panel("settingsStorage",`<div id="character-folder-settings"></div>`)}</div>`;
   renderCharacterFolder();
 }
