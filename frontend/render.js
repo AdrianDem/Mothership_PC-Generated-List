@@ -3,7 +3,7 @@ Object.assign(words,{
   noPrice:"Цена по договорённости|Set price at the table", markSession:"Отметить сессию|Log a session", hit:"Нанести урон|Apply damage", heal:"Восстановить здоровье|Restore Health", amount:"Количество очков|Amount",
   record:"Записать в журнал|Record to journal", updateDice:"Применить к персонажу|Apply to character", copy:"Копия|Copy", savedHere:"Хранится на устройстве|Stored on this device",
   fileLoading:"Обработка файла…|Processing file…", basicGear:"Стартовый комплект|Starter inventory", noConditions:"Состояний нет|No conditions", equipmentRules:"Список предметов в вики (RU)|Equipment list on the wiki (RU)",
-  noGearFound:"Предметы не найдены|No matching items", itemSearch:"Поиск предметов|Search equipment", display:"Оформление|Appearance", useLight:"Светлая тема|Light theme",
+  noGearFound:"Предметы не найдены|No matching items", itemSearch:"Поиск предметов|Search equipment", display:"Оформление|Appearance",
   armorHelp:"Максимумы меняются в настройках листа.|Edit maximum values in character details."
 });
 const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -23,8 +23,6 @@ const modeOptions=mode=>modes.map(key=>option(key,key,mode)).join("");
 const classOptions=key=>bilingualOptions(Object.entries(classes).map(([id,value])=>[id,value.name]),key);
 let mainView="crew", tab="sheet", current=null, crewPage=[null], nextPage=null, search="", statusFilter="";
 let listRequest=0, searchTimer, noticeTimer, catalogQuery="", freeRolls=[], diceMode="normal", diceForm="1d100";
-let light=false;
-try { light=localStorage.getItem("flight-ledger-look")==="light"; } catch {}
 const main=$("#main"), modal=$("#dialog");
 function notify(key, extra="") {
   const box=$("#notice");
@@ -37,9 +35,9 @@ function report(error) { console.error(error); notify("storageError"); }
 
 function render({top=false}={}) {
   document.documentElement.lang=language;
-  document.documentElement.dataset.look=light?"light":"dark";
+  applyTheme();
   $("#nav").setAttribute("aria-label",language==="ru"?"Разделы":"Sections");
-  $("#nav").innerHTML=["crew","dice","maps","reference","knowledge"].map(key=>button(key,"nav",key,"",
+  $("#nav").innerHTML=["crew","dice","maps","reference","knowledge","settings"].map(key=>button(key,"nav",key,"",
     (mainView===key||(key==="crew"&&mainView==="profile"))?'aria-current="page"':"")).join("");
   $("#locale").innerHTML=["ru","en"].map(key=>button(key.toUpperCase(),"locale",key,"",`aria-pressed="${key===language}"`)).join("");
   if (mainView==="crew") renderCrew();
@@ -48,6 +46,7 @@ function render({top=false}={}) {
   if (mainView==="maps") renderMaps();
   if (mainView==="reference") renderReference();
   if (mainView==="knowledge") renderKnowledge();
+  if (mainView==="settings") renderSettings();
   if (top) window.scrollTo(0,0);
 }
 
@@ -76,7 +75,7 @@ async function loadCrew() {
       ${avatar(c)}<span class="rowText"><strong>${esc(nameOf(c))}</strong>
       <small>${bi(classes[c.role].name)} · ${t(c.status)} · ${t("score")} ${c.score}</small></span><span aria-hidden="true">↗</span></button>
       ${button("⋯","crewMenu",c.id,"crew-menu-trigger",`aria-label="${esc(t("crewActions")+": "+nameOf(c))}" aria-haspopup="menu" aria-expanded="false"`)}</div>`).join("");
-    area.innerHTML=(cards||`<div class="empty"><h2>${t(search||statusFilter||paging?"nothing":"empty")}</h2></div>`)+
+    area.innerHTML=(cards?`<div class="crew-list">${cards}</div>`:`<div class="empty"><h2>${t(search||statusFilter||paging?"nothing":"empty")}</h2></div>`)+
       (paging?`<div class="title-line" style="margin-top:12px">${button("prev","prev","","",crewPage.length<=1?"disabled":"")}
       <span class="muted">${t("page")} ${crewPage.length}</span>${button("next","next","","",next?"":"disabled")}</div>`:"");
   } catch(error) {
@@ -179,7 +178,6 @@ function renderReference() {
     ["panicTable","https://www.mothershiprpg.ru/rules/panic.html"],["equipmentRules","https://www.mothershiprpg.ru/rules/equipment.html"]];
   main.innerHTML=`<section class="hero"><h1>${t("reference")}</h1><p>${t("refIntro")}</p></section>`+
     `<div class="duo">${panel("stats",`<p>${t("checksRule")}</p>`)}${panel("panic",`<p>${t("panicRule")}</p>`)}
-    ${panel("conditions",`<p>${t("conditionsRule")}</p>`)}${panel("sources",links.map(([key,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${t(key)}</a>`).join(""))}</div>`+
-    panel("display",button("useLight","light","","",`aria-pressed="${light}"`));
+    ${panel("conditions",`<p>${t("conditionsRule")}</p>`)}${panel("sources",links.map(([key,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${t(key)}</a>`).join(""))}</div>`;
 }
 

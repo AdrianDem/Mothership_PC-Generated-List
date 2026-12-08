@@ -116,7 +116,7 @@ async function readRecord(store,key) {
 
 async function writeRecords(records, deletedId) {
   const base=await db;
-  return new Promise((resolve,reject)=>{
+  await new Promise((resolve,reject)=>{
     const tx=base.transaction(["crew","listing"],"readwrite");
     tx.oncomplete=resolve;
     tx.onabort=()=>reject(tx.error);
@@ -128,6 +128,11 @@ async function writeRecords(records, deletedId) {
       listing.put({id,updated,role,status,name,generatedName,score});
     }
   });
+  await mirrorCharacterChanges(records,deletedId);
+}
+
+function characterBackup(records) {
+  return JSON.stringify({format:"flight-ledger",version:1,characters:records});
 }
 
 const pageSize=24;

@@ -1,6 +1,6 @@
 [package]
 name = "flight-ledger"
-version = "1.0.5"
+version = "1.0.6"
 description = "Offline character and map companion for Mothership 1e"
 edition = "2021"
 license = "MIT"
@@ -10,6 +10,7 @@ tauri-build = "2"
 
 [dependencies]
 base64 = "0.22"
+tempfile = "3"
 tauri = "=2.13.0"
 tauri-plugin-clipboard-manager = "=2.5.0"
 tauri-plugin-dialog = "=2.9.0"

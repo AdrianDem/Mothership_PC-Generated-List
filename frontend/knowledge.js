@@ -12,7 +12,8 @@ const guide = [
   ["Лист и сохранение|Character sheet and saving",[
     "В «Экипаже» нажмите правой кнопкой на строку персонажа или выберите «⋯». В меню можно открыть редактирование, удалить выбранного персонажа с подтверждением или импортировать лист из JSON.|In Crew, right-click a character or select ⋯. Use the menu to edit, confirm deletion of the selected character, or import a sheet from JSON.",
     "Откройте персонажа в разделе «Экипаж». Кнопками «−» и «+» меняйте здоровье, раны, стресс и броню. Крупное число на карточке стресса показывает текущее значение, а подпись ниже — минимум персонажа. Предел по правилам равен 20. Для изменения максимального здоровья, статуса и других полей откройте «Редактировать». Портрет можно загрузить прямо на листе.|Open a character in Crew. Use − and + to track Health, Wounds, Stress, and Armor. The large Stress number is the current value, and the caption below shows the character’s minimum. The rules cap Stress at 20. To change maximum Health, status, or other fields, choose Edit. You can upload a portrait directly from the sheet.",
-    "Счётчики, отметки навыков и броски сохраняются сразу. Для полей в окне редактирования и записей в журнале нажмите «Сохранить».|Counters, skill selections, and rolls are saved immediately. Choose Save when editing profile fields or journal entries."
+    "Счётчики, отметки навыков и броски сохраняются сразу. Для полей в окне редактирования и записей в журнале нажмите «Сохранить».|Counters, skill selections, and rolls are saved immediately. Choose Save when editing profile fields or journal entries.",
+    "В «Настройках» можно выбрать тему и проверить обновления. В настольном приложении там же можно выбрать папку, где будут обновляться JSON-копии листов.|Open Settings to select a theme or check for updates. On desktop, you can also choose a folder for automatic JSON copies of your character sheets."
   ]],
   ["Снаряжение, навыки и журнал|Gear, skills, and journal",[
     "Во вкладке «Снаряжение» добавьте предмет из списка или создайте свой. Формулу урона можно вписать, например, как 2d10+1. Она появится в меню броска урона для этого персонажа.|In Gear, add an item from the catalog or create your own. Enter a damage formula such as 2d10+1. It will appear in that character’s damage roll menu.",
@@ -33,8 +34,7 @@ const guide = [
 ];
 
 function renderKnowledge() {
-  main.innerHTML = `<section class="hero"><h1>${t("knowledge")}</h1><p>${t("knowledgeIntro")}</p>
-    <div class="actions">${button("checkUpdates","checkUpdates")}</div></section>
+  main.innerHTML = `<section class="hero"><h1>${t("knowledge")}</h1><p>${t("knowledgeIntro")}</p></section>
     <div class="guide">${guide.map(([title,paragraphs],index)=>`<details class="panel" ${index===0?"open":""}>
       <summary>${esc(bi(title))}</summary>
       <div>${paragraphs.map(paragraph=>`<p>${esc(bi(paragraph))}</p>`).join("")}</div>

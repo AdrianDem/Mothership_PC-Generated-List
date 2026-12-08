@@ -233,7 +233,7 @@ function download(name,value,mime) {
 }
 function backup(records) {
   download("flight-ledger-"+(records.length===1?"character":"backup")+".json",
-    JSON.stringify({format:"flight-ledger",version:1,characters:records}),"application/json");
+    characterBackup(records),"application/json");
 }
 function printCharacter() {
   const c=current;
@@ -411,7 +411,10 @@ async function handleAction(event) {
       case "nav": mainView=value;if(value==="crew")crewPage=[null];render({top:true});break;
       case "locale": language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
       case "checkUpdates": await checkUpdates();break;
-      case "light": light=!light;try{localStorage.setItem("flight-ledger-look",light?"light":"dark");}catch{}render();break;
+      case "theme": selectTheme(value);break;
+      case "characterFolder": await changeCharacterFolder(true);break;
+      case "clearCharacterFolder": await changeCharacterFolder(false);break;
+      case "copyAllCharacters": await copyAllCharacters();break;
       case "new": setupCharacter();break;
       case "custom": setupCharacter(true);break;
       case "quick": {

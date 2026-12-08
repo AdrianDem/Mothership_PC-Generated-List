@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod character_folder;
+
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use tauri::{AppHandle, Url, WebviewWindow};
 use tauri_plugin_clipboard_manager::ClipboardExt;
@@ -72,7 +74,15 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![save_export, copy_map_code, open_reference])
+        .invoke_handler(tauri::generate_handler![
+            save_export,
+            copy_map_code,
+            open_reference,
+            character_folder::character_folder,
+            character_folder::choose_character_folder,
+            character_folder::clear_character_folder,
+            character_folder::write_character_copy
+        ])
         .run(tauri::generate_context!())
         .expect("Flight Ledger failed to start");
 }
