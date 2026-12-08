@@ -19,10 +19,15 @@ checksRule:"Бросьте 1d100 (00–99) и сравните с показат
 panicRule:"Бросьте 1d20. Если результат выше текущего стресса, персонаж держится. Иначе примените эффект из таблицы по выпавшему числу.|Roll 1d20. A result higher than current Stress holds off Panic. Otherwise look up the matching effect for the result.",
 conditionsRule:"Здоровье, раны, пункты брони и боеприпасы можно обновлять прямо в листе. Последствия ран и стресс сверх 20 остаются за столом.|Update Health, Wounds, Armor Points, and ammo directly in the sheet. Resolve wound effects and Stress above 20 at the table.",
 portraitHelp:"Изображение сжимается до 192 × 192 пикселей и хранится вместе с персонажем.|The image is resized to 192 × 192 pixels and stored with the character.",
-randomHelp:"Параметры класса применяются автоматически. Стартовый комплект можно изменить после создания.|Class modifiers are applied automatically. You can edit the starter inventory after creation."
+randomHelp:"Приложение бросит кости для каждой характеристики и каждого спасброска, затем применит поправки класса.|The app rolls each Stat and Save, then applies class modifiers.",
+manualHelp:"Введите итоговые значения с готового листа или бросьте кости сами и учтите поправки класса. Приложение их повторно не добавит.|Enter final values from a sheet, or roll your own dice and apply class modifiers. The app will not add the modifiers again.",
+startingRollHelp:"Характеристики и спасброски получены бросками с поправками класса. Чтобы получить новые результаты, нажмите «Перебросить».|Stats and Saves include class modifiers. Select Reroll to roll new results.",
+customStatsWarning:"Такое сочетание характеристик и спасбросков выходит за пределы стартовых бросков этого класса по Mothership 1e.|This combination of Stats and Saves is outside the possible starting rolls for this class in Mothership 1e.",
+confirmCustomStats:"Использовать нестандартные значения|Use custom values"
 };
 
 const attributes = ["strength","speed","intellect","combat","sanity","fear","body"];
+const coreStats = attributes.slice(0,4);
 const classes = {
 marine: {name:"Морпех|Marine", trauma:"Если вы паникуете, союзники рядом проходят испытание страха.|When you panic, nearby allies make a Fear Save.", base:["Military Training","Athletics"], mods:{combat:10,body:10,fear:20}, wounds:3, gear:["fatigues","knife","stim"]},
 android: {name:"Андроид|Android", trauma:"Союзники рядом проходят испытания страха с помехой.|Nearby allies make Fear Saves at Disadvantage.", base:["Linguistics","Computers","Mathematics"], mods:{intellect:20,fear:60}, choice:-10, wounds:3, gear:["uniform","toolkit","radio"]},

@@ -1,20 +1,75 @@
 Object.assign(words,{
   knowledge:"База знаний|Knowledge base",
-  knowledgeIntro:"Раскройте нужный раздел справки. Справка работает без интернета.|Open a section for step-by-step help. This guide works offline."
+  knowledgeIntro:"Раскройте нужный раздел справки. Справка работает без интернета.|Open a section for step-by-step help. This guide works offline.",
+  creationSource:"Официальный лист Mothership 1e и материалы издателя|Official Mothership 1e character sheet and downloads",
+  tutorial:"Обучение|Tutorial", tutorialSkip:"Пропустить|Skip", tutorialProgress:"Шаг|Step", tutorialLocale:"Язык приложения|App language"
 });
+
+const tutorialPages=[
+  ["Выберите режим|Choose a mode",
+    "На вкладке «Дом» выберите «Игрок», чтобы вести экипаж, или «Гейм-мастер», чтобы открыть генераторы событий, локаций и персонажей ведущего. Режим можно изменить в любой момент.|On Home, choose Player to manage your crew or Game Master to open the event, location, and GM character generators. You can switch modes at any time."],
+  ["Создайте персонажа|Create a character",
+    "В «Экипаже» откройте «Пошаговое создание» для автоматических бросков и поправок класса. Выберите «Ручное создание», если переносите готовый лист или бросаете свои кости. Здесь же можно выбрать навыки и снаряжение и настроить портрет.|In Crew, choose Guided creation to roll Stats and Saves and apply class modifiers. Use Custom creation to copy an existing sheet or enter your own rolls. You can choose skills and equipment and create a portrait in either mode."],
+  ["Играйте с листом и картой|Use your sheet and maps",
+    "Откройте лист, чтобы менять здоровье, раны и стресс. Нажмите на характеристику или откройте «Кости» для броска. Результаты для выбранного персонажа сохраняются в его истории. В «Картах» можно создать план локации и передать его игрокам по коду.|Open a sheet to track Health, Wounds, and Stress. Select a Stat or open Dice to roll. Rolls for a selected character are saved to their history. In Maps, create a location map and share it with a code."],
+  ["Сохраните копию и найдите подсказки|Back up and find help",
+    "Листы сохраняются на устройстве. В «Экипаже» можно выгрузить резервную копию JSON, а с листа скачать PDF. Подробные инструкции есть в «Базе знаний». Это обучение можно снова открыть на вкладке «Дом».|Sheets are saved on this device. Export a JSON backup from Crew or download a PDF from a character sheet. See the Knowledge base for details. You can reopen this tutorial from Home."]
+];
+
+function renderTutorial(step=0) {
+  const [title,description]=tutorialPages[step];
+  const last=step===tutorialPages.length-1;
+  modal.innerHTML=`<form method="dialog" aria-labelledby="tutorial-title"><h2 id="tutorial-title" tabindex="-1">${esc(bi(title))}</h2>
+    ${step===0?`<div class="actions" role="group" aria-label="${esc(t("tutorialLocale"))}">
+      ${["ru","en"].map(locale=>`<button type="button" value="${locale}" data-tutorial-locale aria-pressed="${language===locale}">${locale.toUpperCase()}</button>`).join("")}</div>`:""}
+    <div class="muted">${t("tutorialProgress")} ${step+1} / ${tutorialPages.length}</div><p>${esc(bi(description))}</p>
+    <div class="actions">${step>0?`<button type="button" data-tutorial-back>${t("prev")}</button>`:""}
+      <button type="submit" class="primary">${t(last?"done":"next")}</button>
+      ${last?button("knowledge","nav","knowledge","",'data-tutorial-guide'):`<button type="submit" formnovalidate data-tutorial-skip>${t("tutorialSkip")}</button>`}</div></form>`;
+  if(!modal.open)modal.showModal();
+  modal.querySelector("#tutorial-title").focus();
+  const form=modal.querySelector("form");
+  form.addEventListener("submit",event=>{
+    if(last||event.submitter?.hasAttribute("data-tutorial-skip"))return;
+    event.preventDefault();
+    renderTutorial(step+1);
+  });
+  form.querySelector("[data-tutorial-back]")?.addEventListener("click",()=>renderTutorial(step-1));
+  form.querySelector("[data-tutorial-guide]")?.addEventListener("click",()=>modal.close());
+  for(const control of form.querySelectorAll("[data-tutorial-locale]"))control.addEventListener("click",()=>{
+    language=control.value;
+    try {localStorage.setItem("flight-ledger-lang",language);} catch {}
+    render();
+    renderTutorial(step);
+    modal.querySelector(`[data-tutorial-locale][value="${language}"]`).focus();
+  });
+}
+
+function showFirstRunTutorial() {
+  try {
+    const key="flight-ledger-tutorial-seen";
+    if(localStorage.getItem(key))return;
+    localStorage.setItem(key,"1");
+  } catch {}
+  renderTutorial();
+}
 
 const guide = [
   ["Начало работы|Getting started",[
+    "При первом запуске откроется короткое обучение. Его можно пропустить или пройти заново через «Дом → Обучение».|A short tutorial opens on first launch. You can skip it or replay it from Home → Tutorial.",
     "На вкладке «Дом» выберите «Игрок» или «Гейм-мастер». Режим запоминается. В режиме игрока доступны экипаж, кости и карты. Режим гейм-мастера открывает генераторы и листы персонажей ведущего. Переключиться можно и в «Настройках».|On Home, choose Player or Game Master. Your choice is saved. Player mode includes Crew, Dice, and Maps. Game Master mode unlocks generators and the GM's character sheets. You can also switch in Settings.",
     "На узком экране откройте «Меню» для перехода между разделами или смены языка RU / EN. Панель закрывается после выбора раздела. На Android её также можно закрыть системной кнопкой «Назад».|On narrow screens, open Menu to navigate or switch between RU and EN. The drawer closes after you choose a section. On Android, the system Back button also closes it.",
     "Для работы с листами, портретами, костями и картами аккаунт и интернет не нужны. Интернет понадобится для проверки обновлений и открытия внешних источников.|Sheets, portraits, dice, and maps work without an account or internet access. You need internet access to check for updates or open external references."
   ]],
   ["Создание персонажа|Creating a character",[
-    "В «Экипаже» выберите «Пошаговое создание», чтобы получить характеристики, спасброски, навыки и комплект по классу. После выбора имени и класса нажмите «Вперёд» и проверьте параметры. «Ручное создание» подходит для переноса готового листа. В обоих режимах можно вписать имя или нажать «Сгенерировать имя».|In Crew, choose Guided creation to generate stats, saves, skills, and gear for a class. Pick a name and class, select Next, and review the numbers. Custom creation is for entering an existing sheet. Both modes let you type a name or select Generate name.",
+    "«Пошаговое создание». Выберите класс и нажмите «Вперёд». Приложение бросит кости для каждого показателя, применит поправки класса и предложит навыки и комплект. Если у класса есть поправка к одной характеристике, выберите её на первом шаге. Чтобы изменить выпавшие характеристики и спасброски, нажмите «Перебросить».|Guided creation. Pick a class and select Next. The app rolls each score, applies class modifiers, and suggests skills and gear. If your class adjusts one Stat of your choice, select it on the first step. Use Reroll to roll new Stats and Saves.",
+    "«Ручное создание». Впишите итоговые числа из готового листа или бросьте кости сами и внесите результаты с учётом класса. Приложение вводит характеристики и спасброски с нуля и не добавляет классовые поправки повторно. Если сочетание введённых чисел недостижимо на старте для этого класса, подтвердите «Использовать нестандартные значения». Это позволяет перенести опытного персонажа или использовать правила вашей группы.|Custom creation. Enter final values from a sheet, or roll your own dice and enter the class-adjusted results. Stats and Saves start at zero and the app does not apply class modifiers again. If the combination could not be rolled at creation for that class, confirm Use custom values. This lets you move over an experienced character or use your group's house rules.",
+    "Распределять общий запас очков в Mothership 1e не нужно. Для Силы, Скорости, Интеллекта и Боя бросьте по 2d10 + 25 (27–45 до поправок). Для Рассудка, Страха и Тела бросьте по 2d10 + 10 (12–30 до поправок). Складывайте числа на двух десятигранниках. После бросков примените поправки класса.|Mothership 1e has no shared pool of points to allocate. Roll 2d10 + 25 separately for Strength, Speed, Intellect, and Combat (27–45 before modifiers). Roll 2d10 + 10 separately for Sanity, Fear, and Body (12–30 before modifiers). Add the two dice together and then apply class modifiers.",
+    "Потолок зависит от класса и показателя. Например, у Морпеха Бой может достигнуть 55. У Андроида Интеллект может достигнуть 65, если штраф −10 назначен другой характеристике, а Страх может быть от 72 до 90. Поэтому 80 в Страхе Андроида допустимо, но 80 во всех характеристиках выходят за пределы стартовых бросков.|The maximum depends on the class and score. For example, a Marine can reach 55 Combat. An Android can reach 65 Intellect if the −10 penalty goes to another Stat, and can start with a Fear Save between 72 and 90. A Fear Save of 80 is valid for an Android, but 80 in every Stat is outside the starting rolls.",
     "В «Стартовых навыках» отметьте нужные навыки. В «Стартовом комплекте» выберите предмет и нажмите «Добавить». Кнопками «−» и «+» меняйте количество, а «×» убирает позицию. Здесь же можно выбрать нашивку и безделушку. Кредиты при этом не списываются.|In Starting skills, select the skills you want. In Starter inventory, pick an item and select Add. Use − and + to change quantity or × to remove the item. Choose a patch and trinket in the same section. Starting gear does not spend credits.",
     "В ручном и пошаговом режимах пустое поле «Текущий стресс» сохраняется как 0. Минимальный стресс вводится отдельно. «Перебросить» в пошаговом режиме обновляет характеристики и сохраняет имя, стресс, выбранные навыки, комплект и портрет.|In custom and guided creation, leaving Current Stress blank saves it as 0. Minimum Stress is a separate field. Reroll in guided creation refreshes stats while keeping the name, Stress, selected skills, gear, and portrait.",
     "«Быстрая генерация» сразу создаёт лист со случайными именем и классом. Начальный текущий стресс равен 0. Изменить параметры и снаряжение можно в готовом листе.|Quick generate immediately creates a sheet with a random name and class. Current Stress starts at 0. You can change the stats and gear on the completed sheet."
-  ]],
+  ],"https://www.tuesdayknightgames.com/pages/mothership-resources-downloads"],
   ["Экипаж, лист и портрет|Crew, sheets, and portraits",[
     "В «Экипаже» ищите по имени или классу и при необходимости применяйте фильтр статуса. Нажмите на строку, чтобы открыть лист. Правый клик или «⋯» открывает действия «Редактировать», «Удалить» и импорт JSON. Удаление запрашивает подтверждение.|In Crew, search by name or class and use the status filter if needed. Select a row to open the sheet. Right-click or choose ⋯ for Edit, Delete, and JSON import. Deleting a character asks for confirmation.",
     "Кнопки «−» и «+» на листе меняют здоровье, раны, броню и текущий стресс. Текущий стресс можно вручную снизить до 0. Подпись «Мин. стресс» показывает отдельное значение, которое учитывается при испытании отдыха. Через «Редактировать» можно изменить пределы, характеристики, имя, кредиты и статус, а также скопировать лист.|Use − and + on the sheet to track Health, Wounds, Armor, and current Stress. Current Stress can be lowered manually to 0. Min. Stress is a separate value used by Rest Saves. Edit lets you change limits, stats, name, credits, and status or duplicate the sheet.",
@@ -70,8 +125,9 @@ const guide = [
 
 function renderKnowledge() {
   main.innerHTML = `<section class="hero"><h1>${t("knowledge")}</h1><p>${t("knowledgeIntro")}</p></section>
-    <div class="guide">${guide.map(([title,paragraphs],index)=>`<details class="panel" ${index===0?"open":""}>
+    <div class="guide">${guide.map(([title,paragraphs,source],index)=>`<details class="panel" ${index===0?"open":""}>
       <summary>${esc(bi(title))}</summary>
-      <div>${paragraphs.map(paragraph=>`<p>${esc(bi(paragraph))}</p>`).join("")}</div>
+      <div>${paragraphs.map(paragraph=>`<p>${esc(bi(paragraph))}</p>`).join("")}
+        ${source?`<a href="${esc(source)}" target="_blank" rel="noopener noreferrer">${esc(t("creationSource"))}</a>`:""}</div>
     </details>`).join("")}</div>`;
 }

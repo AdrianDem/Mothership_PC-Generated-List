@@ -24,7 +24,7 @@ SOFTWARE.
 
 
 -->
-<html lang="ru" data-version="1.0.6">
+<html lang="ru" data-version="1.0.6.1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -274,7 +274,7 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 <div id="theme-wallpaper" aria-hidden="true" hidden></div>
 <div class="shell">
 <aside class="side">
-  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.6</small></div></div>
+  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.6.1</small></div></div>
   <button type="button" class="mobile-menu-toggle" id="mobile-menu-toggle" aria-controls="side-controls" aria-expanded="false"><span aria-hidden="true">☰</span><span id="mobile-menu-label"></span></button>
   <button type="button" class="mobile-menu-scrim" id="mobile-menu-scrim" tabindex="-1"></button>
   <div class="side-controls" id="side-controls">
@@ -312,10 +312,15 @@ checksRule:"Бросьте 1d100 (00–99) и сравните с показат
 panicRule:"Бросьте 1d20. Если результат выше текущего стресса, персонаж держится. Иначе примените эффект из таблицы по выпавшему числу.|Roll 1d20. A result higher than current Stress holds off Panic. Otherwise look up the matching effect for the result.",
 conditionsRule:"Здоровье, раны, пункты брони и боеприпасы можно обновлять прямо в листе. Последствия ран и стресс сверх 20 остаются за столом.|Update Health, Wounds, Armor Points, and ammo directly in the sheet. Resolve wound effects and Stress above 20 at the table.",
 portraitHelp:"Изображение сжимается до 192 × 192 пикселей и хранится вместе с персонажем.|The image is resized to 192 × 192 pixels and stored with the character.",
-randomHelp:"Параметры класса применяются автоматически. Стартовый комплект можно изменить после создания.|Class modifiers are applied automatically. You can edit the starter inventory after creation."
+randomHelp:"Приложение бросит кости для каждой характеристики и каждого спасброска, затем применит поправки класса.|The app rolls each Stat and Save, then applies class modifiers.",
+manualHelp:"Введите итоговые значения с готового листа или бросьте кости сами и учтите поправки класса. Приложение их повторно не добавит.|Enter final values from a sheet, or roll your own dice and apply class modifiers. The app will not add the modifiers again.",
+startingRollHelp:"Характеристики и спасброски получены бросками с поправками класса. Чтобы получить новые результаты, нажмите «Перебросить».|Stats and Saves include class modifiers. Select Reroll to roll new results.",
+customStatsWarning:"Такое сочетание характеристик и спасбросков выходит за пределы стартовых бросков этого класса по Mothership 1e.|This combination of Stats and Saves is outside the possible starting rolls for this class in Mothership 1e.",
+confirmCustomStats:"Использовать нестандартные значения|Use custom values"
 };
 
 const attributes = ["strength","speed","intellect","combat","sanity","fear","body"];
+const coreStats = attributes.slice(0,4);
 const classes = {
 marine: {name:"Морпех|Marine", trauma:"Если вы паникуете, союзники рядом проходят испытание страха.|When you panic, nearby allies make a Fear Save.", base:["Military Training","Athletics"], mods:{combat:10,body:10,fear:20}, wounds:3, gear:["fatigues","knife","stim"]},
 android: {name:"Андроид|Android", trauma:"Союзники рядом проходят испытания страха с помехой.|Nearby allies make Fear Saves at Disadvantage.", base:["Linguistics","Computers","Mathematics"], mods:{intellect:20,fear:60}, choice:-10, wounds:3, gear:["uniform","toolkit","radio"]},
@@ -418,12 +423,21 @@ function startingSkills(role) {
   return skillSet;
 }
 
+function startingStatBase(cls,key,adjustedStat) {
+  return (coreStats.includes(key)?25:10)+(cls.mods[key]??0)+(key===adjustedStat?(cls.choice??0):0);
+}
+
+function fitsStartingStats(role,stats) {
+  const cls=classes[role];
+  return (cls.choice?coreStats:[null]).some(adjustedStat=>attributes.every(key=>{
+    const roll=stats[key]-startingStatBase(cls,key,adjustedStat);
+    return roll>=2&&roll<=20;
+  }));
+}
+
 function draftCharacter(role, boost, custom=false) {
   const cls = classes[role];
-  const stats = Object.fromEntries(attributes.map((key,index) => {
-    const value = custom ? 0 : (index < 4 ? 25 : 10)+two()+(cls.mods[key]||0)+(boost===key ? cls.choice||0 : 0);
-    return [key,value];
-  }));
+  const stats = Object.fromEntries(attributes.map(key=>[key,custom?0:startingStatBase(cls,key,boost)+two()]));
   const health = custom ? 10 : 10+die(10);
   return {id:uuid(),updated:Date.now(),name:"",generatedName:"",portrait:"",age:null,gender:"",role,status:"active",stats,health,maxHealth:health,
     wounds:0,maxWounds:cls.wounds,stress:0,minStress:2,armor:custom ? 0 : items[cls.gear[0]][5],credits:custom ? 0 : two()*10,score:0,
@@ -1618,21 +1632,76 @@ end`));
 
 Object.assign(words,{
   knowledge:"База знаний|Knowledge base",
-  knowledgeIntro:"Раскройте нужный раздел справки. Справка работает без интернета.|Open a section for step-by-step help. This guide works offline."
+  knowledgeIntro:"Раскройте нужный раздел справки. Справка работает без интернета.|Open a section for step-by-step help. This guide works offline.",
+  creationSource:"Официальный лист Mothership 1e и материалы издателя|Official Mothership 1e character sheet and downloads",
+  tutorial:"Обучение|Tutorial", tutorialSkip:"Пропустить|Skip", tutorialProgress:"Шаг|Step", tutorialLocale:"Язык приложения|App language"
 });
+
+const tutorialPages=[
+  ["Выберите режим|Choose a mode",
+    "На вкладке «Дом» выберите «Игрок», чтобы вести экипаж, или «Гейм-мастер», чтобы открыть генераторы событий, локаций и персонажей ведущего. Режим можно изменить в любой момент.|On Home, choose Player to manage your crew or Game Master to open the event, location, and GM character generators. You can switch modes at any time."],
+  ["Создайте персонажа|Create a character",
+    "В «Экипаже» откройте «Пошаговое создание» для автоматических бросков и поправок класса. Выберите «Ручное создание», если переносите готовый лист или бросаете свои кости. Здесь же можно выбрать навыки и снаряжение и настроить портрет.|In Crew, choose Guided creation to roll Stats and Saves and apply class modifiers. Use Custom creation to copy an existing sheet or enter your own rolls. You can choose skills and equipment and create a portrait in either mode."],
+  ["Играйте с листом и картой|Use your sheet and maps",
+    "Откройте лист, чтобы менять здоровье, раны и стресс. Нажмите на характеристику или откройте «Кости» для броска. Результаты для выбранного персонажа сохраняются в его истории. В «Картах» можно создать план локации и передать его игрокам по коду.|Open a sheet to track Health, Wounds, and Stress. Select a Stat or open Dice to roll. Rolls for a selected character are saved to their history. In Maps, create a location map and share it with a code."],
+  ["Сохраните копию и найдите подсказки|Back up and find help",
+    "Листы сохраняются на устройстве. В «Экипаже» можно выгрузить резервную копию JSON, а с листа скачать PDF. Подробные инструкции есть в «Базе знаний». Это обучение можно снова открыть на вкладке «Дом».|Sheets are saved on this device. Export a JSON backup from Crew or download a PDF from a character sheet. See the Knowledge base for details. You can reopen this tutorial from Home."]
+];
+
+function renderTutorial(step=0) {
+  const [title,description]=tutorialPages[step];
+  const last=step===tutorialPages.length-1;
+  modal.innerHTML=`<form method="dialog" aria-labelledby="tutorial-title"><h2 id="tutorial-title" tabindex="-1">${esc(bi(title))}</h2>
+    ${step===0?`<div class="actions" role="group" aria-label="${esc(t("tutorialLocale"))}">
+      ${["ru","en"].map(locale=>`<button type="button" value="${locale}" data-tutorial-locale aria-pressed="${language===locale}">${locale.toUpperCase()}</button>`).join("")}</div>`:""}
+    <div class="muted">${t("tutorialProgress")} ${step+1} / ${tutorialPages.length}</div><p>${esc(bi(description))}</p>
+    <div class="actions">${step>0?`<button type="button" data-tutorial-back>${t("prev")}</button>`:""}
+      <button type="submit" class="primary">${t(last?"done":"next")}</button>
+      ${last?button("knowledge","nav","knowledge","",'data-tutorial-guide'):`<button type="submit" formnovalidate data-tutorial-skip>${t("tutorialSkip")}</button>`}</div></form>`;
+  if(!modal.open)modal.showModal();
+  modal.querySelector("#tutorial-title").focus();
+  const form=modal.querySelector("form");
+  form.addEventListener("submit",event=>{
+    if(last||event.submitter?.hasAttribute("data-tutorial-skip"))return;
+    event.preventDefault();
+    renderTutorial(step+1);
+  });
+  form.querySelector("[data-tutorial-back]")?.addEventListener("click",()=>renderTutorial(step-1));
+  form.querySelector("[data-tutorial-guide]")?.addEventListener("click",()=>modal.close());
+  for(const control of form.querySelectorAll("[data-tutorial-locale]"))control.addEventListener("click",()=>{
+    language=control.value;
+    try {localStorage.setItem("flight-ledger-lang",language);} catch {}
+    render();
+    renderTutorial(step);
+    modal.querySelector(`[data-tutorial-locale][value="${language}"]`).focus();
+  });
+}
+
+function showFirstRunTutorial() {
+  try {
+    const key="flight-ledger-tutorial-seen";
+    if(localStorage.getItem(key))return;
+    localStorage.setItem(key,"1");
+  } catch {}
+  renderTutorial();
+}
 
 const guide = [
   ["Начало работы|Getting started",[
+    "При первом запуске откроется короткое обучение. Его можно пропустить или пройти заново через «Дом → Обучение».|A short tutorial opens on first launch. You can skip it or replay it from Home → Tutorial.",
     "На вкладке «Дом» выберите «Игрок» или «Гейм-мастер». Режим запоминается. В режиме игрока доступны экипаж, кости и карты. Режим гейм-мастера открывает генераторы и листы персонажей ведущего. Переключиться можно и в «Настройках».|On Home, choose Player or Game Master. Your choice is saved. Player mode includes Crew, Dice, and Maps. Game Master mode unlocks generators and the GM's character sheets. You can also switch in Settings.",
     "На узком экране откройте «Меню» для перехода между разделами или смены языка RU / EN. Панель закрывается после выбора раздела. На Android её также можно закрыть системной кнопкой «Назад».|On narrow screens, open Menu to navigate or switch between RU and EN. The drawer closes after you choose a section. On Android, the system Back button also closes it.",
     "Для работы с листами, портретами, костями и картами аккаунт и интернет не нужны. Интернет понадобится для проверки обновлений и открытия внешних источников.|Sheets, portraits, dice, and maps work without an account or internet access. You need internet access to check for updates or open external references."
   ]],
   ["Создание персонажа|Creating a character",[
-    "В «Экипаже» выберите «Пошаговое создание», чтобы получить характеристики, спасброски, навыки и комплект по классу. После выбора имени и класса нажмите «Вперёд» и проверьте параметры. «Ручное создание» подходит для переноса готового листа. В обоих режимах можно вписать имя или нажать «Сгенерировать имя».|In Crew, choose Guided creation to generate stats, saves, skills, and gear for a class. Pick a name and class, select Next, and review the numbers. Custom creation is for entering an existing sheet. Both modes let you type a name or select Generate name.",
+    "«Пошаговое создание». Выберите класс и нажмите «Вперёд». Приложение бросит кости для каждого показателя, применит поправки класса и предложит навыки и комплект. Если у класса есть поправка к одной характеристике, выберите её на первом шаге. Чтобы изменить выпавшие характеристики и спасброски, нажмите «Перебросить».|Guided creation. Pick a class and select Next. The app rolls each score, applies class modifiers, and suggests skills and gear. If your class adjusts one Stat of your choice, select it on the first step. Use Reroll to roll new Stats and Saves.",
+    "«Ручное создание». Впишите итоговые числа из готового листа или бросьте кости сами и внесите результаты с учётом класса. Приложение вводит характеристики и спасброски с нуля и не добавляет классовые поправки повторно. Если сочетание введённых чисел недостижимо на старте для этого класса, подтвердите «Использовать нестандартные значения». Это позволяет перенести опытного персонажа или использовать правила вашей группы.|Custom creation. Enter final values from a sheet, or roll your own dice and enter the class-adjusted results. Stats and Saves start at zero and the app does not apply class modifiers again. If the combination could not be rolled at creation for that class, confirm Use custom values. This lets you move over an experienced character or use your group's house rules.",
+    "Распределять общий запас очков в Mothership 1e не нужно. Для Силы, Скорости, Интеллекта и Боя бросьте по 2d10 + 25 (27–45 до поправок). Для Рассудка, Страха и Тела бросьте по 2d10 + 10 (12–30 до поправок). Складывайте числа на двух десятигранниках. После бросков примените поправки класса.|Mothership 1e has no shared pool of points to allocate. Roll 2d10 + 25 separately for Strength, Speed, Intellect, and Combat (27–45 before modifiers). Roll 2d10 + 10 separately for Sanity, Fear, and Body (12–30 before modifiers). Add the two dice together and then apply class modifiers.",
+    "Потолок зависит от класса и показателя. Например, у Морпеха Бой может достигнуть 55. У Андроида Интеллект может достигнуть 65, если штраф −10 назначен другой характеристике, а Страх может быть от 72 до 90. Поэтому 80 в Страхе Андроида допустимо, но 80 во всех характеристиках выходят за пределы стартовых бросков.|The maximum depends on the class and score. For example, a Marine can reach 55 Combat. An Android can reach 65 Intellect if the −10 penalty goes to another Stat, and can start with a Fear Save between 72 and 90. A Fear Save of 80 is valid for an Android, but 80 in every Stat is outside the starting rolls.",
     "В «Стартовых навыках» отметьте нужные навыки. В «Стартовом комплекте» выберите предмет и нажмите «Добавить». Кнопками «−» и «+» меняйте количество, а «×» убирает позицию. Здесь же можно выбрать нашивку и безделушку. Кредиты при этом не списываются.|In Starting skills, select the skills you want. In Starter inventory, pick an item and select Add. Use − and + to change quantity or × to remove the item. Choose a patch and trinket in the same section. Starting gear does not spend credits.",
     "В ручном и пошаговом режимах пустое поле «Текущий стресс» сохраняется как 0. Минимальный стресс вводится отдельно. «Перебросить» в пошаговом режиме обновляет характеристики и сохраняет имя, стресс, выбранные навыки, комплект и портрет.|In custom and guided creation, leaving Current Stress blank saves it as 0. Minimum Stress is a separate field. Reroll in guided creation refreshes stats while keeping the name, Stress, selected skills, gear, and portrait.",
     "«Быстрая генерация» сразу создаёт лист со случайными именем и классом. Начальный текущий стресс равен 0. Изменить параметры и снаряжение можно в готовом листе.|Quick generate immediately creates a sheet with a random name and class. Current Stress starts at 0. You can change the stats and gear on the completed sheet."
-  ]],
+  ],"https://www.tuesdayknightgames.com/pages/mothership-resources-downloads"],
   ["Экипаж, лист и портрет|Crew, sheets, and portraits",[
     "В «Экипаже» ищите по имени или классу и при необходимости применяйте фильтр статуса. Нажмите на строку, чтобы открыть лист. Правый клик или «⋯» открывает действия «Редактировать», «Удалить» и импорт JSON. Удаление запрашивает подтверждение.|In Crew, search by name or class and use the status filter if needed. Select a row to open the sheet. Right-click or choose ⋯ for Edit, Delete, and JSON import. Deleting a character asks for confirmation.",
     "Кнопки «−» и «+» на листе меняют здоровье, раны, броню и текущий стресс. Текущий стресс можно вручную снизить до 0. Подпись «Мин. стресс» показывает отдельное значение, которое учитывается при испытании отдыха. Через «Редактировать» можно изменить пределы, характеристики, имя, кредиты и статус, а также скопировать лист.|Use − and + on the sheet to track Health, Wounds, Armor, and current Stress. Current Stress can be lowered manually to 0. Min. Stress is a separate value used by Rest Saves. Edit lets you change limits, stats, name, credits, and status or duplicate the sheet.",
@@ -1688,9 +1757,10 @@ const guide = [
 
 function renderKnowledge() {
   main.innerHTML = `<section class="hero"><h1>${t("knowledge")}</h1><p>${t("knowledgeIntro")}</p></section>
-    <div class="guide">${guide.map(([title,paragraphs],index)=>`<details class="panel" ${index===0?"open":""}>
+    <div class="guide">${guide.map(([title,paragraphs,source],index)=>`<details class="panel" ${index===0?"open":""}>
       <summary>${esc(bi(title))}</summary>
-      <div>${paragraphs.map(paragraph=>`<p>${esc(bi(paragraph))}</p>`).join("")}</div>
+      <div>${paragraphs.map(paragraph=>`<p>${esc(bi(paragraph))}</p>`).join("")}
+        ${source?`<a href="${esc(source)}" target="_blank" rel="noopener noreferrer">${esc(t("creationSource"))}</a>`:""}</div>
     </details>`).join("")}</div>`;
 }
 
@@ -2161,7 +2231,7 @@ function modeButtons() {
 function renderHome() {
   main.innerHTML=`<section class="hero orbit"><h1>${t("home")}</h1>
     <div><h2>${t("appMode")}</h2><div class="actions home-modes">${modeButtons()}</div></div>
-    <div class="actions">${appMode==="gm"?button("homeGm","nav","gm","primary"):button("homeCrew","nav","crew","primary")}</div></section>`;
+    <div class="actions">${appMode==="gm"?button("homeGm","nav","gm","primary"):button("homeCrew","nav","crew","primary")}${button("tutorial","tutorial")}</div></section>`;
 }
 
 const folderSupported=typeof window.__TAURI__?.core?.invoke==="function";
@@ -3226,14 +3296,16 @@ function formatCreditField(field) {
   field.setSelectionRange(index,index);
 }
 let draft=null;
+let draftBoost;
 let readDraftPortrait;
 function setupCharacter(custom=false) {
   const role=classKeys[0], stat=attributes[0];
   const options=`<label>${t("role")}<select name="role" id="create-role">${classOptions(role)}</select></label>
-    <label id="boost-label" hidden>${t("classAdjust")}<select name="boost">${attributes.slice(0,4).map(key=>option(key,key,stat)).join("")}</select></label>`;
+    <label id="boost-label" hidden>${t("classAdjust")}<select name="boost">${coreStats.map(key=>option(key,key,stat)).join("")}</select></label>`;
   modalForm(t(custom?"manual":"guided"),`${nameField("")}${options}
-    ${custom?"":`<p class="muted">${t("randomHelp")}</p>`}`,data=>{
-    draft=draftCharacter(data.get("role"),data.get("boost"),custom);
+    <p class="muted">${t(custom?"manualHelp":"randomHelp")}</p>`,data=>{
+    draftBoost=data.get("boost");
+    draft=draftCharacter(data.get("role"),draftBoost,custom);
     draft.name=String(data.get("name")).trim();
     reviewCharacter(draft,custom);
     return false;
@@ -3242,10 +3314,31 @@ function setupCharacter(custom=false) {
     $("#boost-label").hidden=custom||!classes[event.target.value].choice;
   });
 }
+function readManualStats(data) {
+  return Object.fromEntries(attributes.map(key=>[key,n(data.get(key),0,999)]));
+}
+function connectManualStats(form,role) {
+  const notice=form.querySelector("#custom-stats-warning");
+  const confirm=form.elements.confirmCustomStats;
+  const update=()=>{
+    const outside=!fitsStartingStats(role,readManualStats(new FormData(form)));
+    notice.hidden=!outside;
+    confirm.required=outside;
+    if(!outside)confirm.checked=false;
+  };
+  form.addEventListener("input",event=>{
+    if(attributes.includes(event.target.name))update();
+  });
+  update();
+}
 function reviewCharacter(c,custom,currentStress="") {
+  const statsMarkup=attributes.map(key=>custom?number(key,c.stats[key],0,999):input(key,c.stats[key],"number","readonly")).join("");
   const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
-    ${nameField(c.name)}<div class="grid">${demographicFields(c)}</div><div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}
-    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${creditInput(c.credits)}${stressFields(c,currentStress)}</div>
+    ${nameField(c.name)}<div class="grid">${demographicFields(c)}</div>
+    <p class="muted">${t(custom?"manualHelp":"startingRollHelp")}</p><div class="grid">${statsMarkup}</div>
+    ${custom?`<div id="custom-stats-warning" hidden><p id="custom-stats-help" class="muted">${t("customStatsWarning")}</p>
+      <label class="portrait-toggle"><input type="checkbox" name="confirmCustomStats" aria-describedby="custom-stats-help">${t("confirmCustomStats")}</label></div>`:""}
+    <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${creditInput(c.credits)}${stressFields(c,currentStress)}</div>
     <details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
     <p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>${skillChecklist(c,true)}</details>
     ${startingGearMarkup(c)}
@@ -3258,7 +3351,7 @@ function reviewCharacter(c,custom,currentStress="") {
     readDemographics(c,data);
     c.skills=data.getAll("startingSkill");
     assignStartingGear(c,c.gear,data);
-    for(const key of attributes) c.stats[key]=n(data.get(key),0,999);
+    if(custom) c.stats=readManualStats(data);
     c.maxHealth=n(data.get("maxHealth"),1,999); c.health=c.maxHealth;
     c.maxWounds=n(data.get("maxWounds"),0,999); c.credits=readCredits(data);
     readStressFields(c,data);
@@ -3266,6 +3359,7 @@ function reviewCharacter(c,custom,currentStress="") {
     await openNew(c);
   },custom?"":button("reroll","reroll","","",`data-role="${c.role}"`),"create");
   const form=modal.querySelector("form");
+  if(custom) connectManualStats(form,c.role);
   readDraftPortrait=connectCreationPortrait(form,c);
   connectStartingGear(form.querySelector(".starting-gear"),c);
   const skillsPanel=form.querySelector(".starting-skills");
@@ -3604,7 +3698,7 @@ async function handleAction(event) {
       case "new": setupCharacter();break;
       case "custom": setupCharacter(true);break;
       case "quick": {
-        const c=draftCharacter(pick(classKeys),pick(attributes.slice(0,4))); c.generatedName=generateName();await openNew(c);break;
+        const c=draftCharacter(pick(classKeys),pick(coreStats)); c.generatedName=generateName();await openNew(c);break;
       }
       case "reroll": {
         const form=modal.querySelector("form");
@@ -3614,7 +3708,7 @@ async function handleAction(event) {
         try {portrait=readDraftPortrait();}
         catch {formError("portraitError");break;}
         const gear=draft.gear;
-        draft=draftCharacter(el.dataset.role,pick(attributes.slice(0,4)));
+        draft=draftCharacter(el.dataset.role,draftBoost);
         draft.name=String(previous.get("name"));
         readDemographics(draft,previous);
         draft.skills=previous.getAll("startingSkill");
@@ -3629,6 +3723,7 @@ async function handleAction(event) {
         break;
       }
       case "close": modal.close();break;
+      case "tutorial": renderTutorial();break;
       case "crewMenu":
         if(crewMenuTrigger===el)closeCrewMenu(true);
         else showCrewMenu(el);
@@ -3816,6 +3911,7 @@ main.addEventListener("submit",async event=>{
   }
 });
 render();
+showFirstRunTutorial();
 
 </script>
 </body>

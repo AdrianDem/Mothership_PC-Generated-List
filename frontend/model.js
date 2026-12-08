@@ -59,12 +59,21 @@ function startingSkills(role) {
   return skillSet;
 }
 
+function startingStatBase(cls,key,adjustedStat) {
+  return (coreStats.includes(key)?25:10)+(cls.mods[key]??0)+(key===adjustedStat?(cls.choice??0):0);
+}
+
+function fitsStartingStats(role,stats) {
+  const cls=classes[role];
+  return (cls.choice?coreStats:[null]).some(adjustedStat=>attributes.every(key=>{
+    const roll=stats[key]-startingStatBase(cls,key,adjustedStat);
+    return roll>=2&&roll<=20;
+  }));
+}
+
 function draftCharacter(role, boost, custom=false) {
   const cls = classes[role];
-  const stats = Object.fromEntries(attributes.map((key,index) => {
-    const value = custom ? 0 : (index < 4 ? 25 : 10)+two()+(cls.mods[key]||0)+(boost===key ? cls.choice||0 : 0);
-    return [key,value];
-  }));
+  const stats = Object.fromEntries(attributes.map(key=>[key,custom?0:startingStatBase(cls,key,boost)+two()]));
   const health = custom ? 10 : 10+die(10);
   return {id:uuid(),updated:Date.now(),name:"",generatedName:"",portrait:"",age:null,gender:"",role,status:"active",stats,health,maxHealth:health,
     wounds:0,maxWounds:cls.wounds,stress:0,minStress:2,armor:custom ? 0 : items[cls.gear[0]][5],credits:custom ? 0 : two()*10,score:0,

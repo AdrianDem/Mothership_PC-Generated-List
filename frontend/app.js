@@ -71,14 +71,16 @@ function formatCreditField(field) {
   field.setSelectionRange(index,index);
 }
 let draft=null;
+let draftBoost;
 let readDraftPortrait;
 function setupCharacter(custom=false) {
   const role=classKeys[0], stat=attributes[0];
   const options=`<label>${t("role")}<select name="role" id="create-role">${classOptions(role)}</select></label>
-    <label id="boost-label" hidden>${t("classAdjust")}<select name="boost">${attributes.slice(0,4).map(key=>option(key,key,stat)).join("")}</select></label>`;
+    <label id="boost-label" hidden>${t("classAdjust")}<select name="boost">${coreStats.map(key=>option(key,key,stat)).join("")}</select></label>`;
   modalForm(t(custom?"manual":"guided"),`${nameField("")}${options}
-    ${custom?"":`<p class="muted">${t("randomHelp")}</p>`}`,data=>{
-    draft=draftCharacter(data.get("role"),data.get("boost"),custom);
+    <p class="muted">${t(custom?"manualHelp":"randomHelp")}</p>`,data=>{
+    draftBoost=data.get("boost");
+    draft=draftCharacter(data.get("role"),draftBoost,custom);
     draft.name=String(data.get("name")).trim();
     reviewCharacter(draft,custom);
     return false;
@@ -87,10 +89,31 @@ function setupCharacter(custom=false) {
     $("#boost-label").hidden=custom||!classes[event.target.value].choice;
   });
 }
+function readManualStats(data) {
+  return Object.fromEntries(attributes.map(key=>[key,n(data.get(key),0,999)]));
+}
+function connectManualStats(form,role) {
+  const notice=form.querySelector("#custom-stats-warning");
+  const confirm=form.elements.confirmCustomStats;
+  const update=()=>{
+    const outside=!fitsStartingStats(role,readManualStats(new FormData(form)));
+    notice.hidden=!outside;
+    confirm.required=outside;
+    if(!outside)confirm.checked=false;
+  };
+  form.addEventListener("input",event=>{
+    if(attributes.includes(event.target.name))update();
+  });
+  update();
+}
 function reviewCharacter(c,custom,currentStress="") {
+  const statsMarkup=attributes.map(key=>custom?number(key,c.stats[key],0,999):input(key,c.stats[key],"number","readonly")).join("");
   const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
-    ${nameField(c.name)}<div class="grid">${demographicFields(c)}</div><div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}
-    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${creditInput(c.credits)}${stressFields(c,currentStress)}</div>
+    ${nameField(c.name)}<div class="grid">${demographicFields(c)}</div>
+    <p class="muted">${t(custom?"manualHelp":"startingRollHelp")}</p><div class="grid">${statsMarkup}</div>
+    ${custom?`<div id="custom-stats-warning" hidden><p id="custom-stats-help" class="muted">${t("customStatsWarning")}</p>
+      <label class="portrait-toggle"><input type="checkbox" name="confirmCustomStats" aria-describedby="custom-stats-help">${t("confirmCustomStats")}</label></div>`:""}
+    <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${creditInput(c.credits)}${stressFields(c,currentStress)}</div>
     <details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
     <p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>${skillChecklist(c,true)}</details>
     ${startingGearMarkup(c)}
@@ -103,7 +126,7 @@ function reviewCharacter(c,custom,currentStress="") {
     readDemographics(c,data);
     c.skills=data.getAll("startingSkill");
     assignStartingGear(c,c.gear,data);
-    for(const key of attributes) c.stats[key]=n(data.get(key),0,999);
+    if(custom) c.stats=readManualStats(data);
     c.maxHealth=n(data.get("maxHealth"),1,999); c.health=c.maxHealth;
     c.maxWounds=n(data.get("maxWounds"),0,999); c.credits=readCredits(data);
     readStressFields(c,data);
@@ -111,6 +134,7 @@ function reviewCharacter(c,custom,currentStress="") {
     await openNew(c);
   },custom?"":button("reroll","reroll","","",`data-role="${c.role}"`),"create");
   const form=modal.querySelector("form");
+  if(custom) connectManualStats(form,c.role);
   readDraftPortrait=connectCreationPortrait(form,c);
   connectStartingGear(form.querySelector(".starting-gear"),c);
   const skillsPanel=form.querySelector(".starting-skills");
@@ -449,7 +473,7 @@ async function handleAction(event) {
       case "new": setupCharacter();break;
       case "custom": setupCharacter(true);break;
       case "quick": {
-        const c=draftCharacter(pick(classKeys),pick(attributes.slice(0,4))); c.generatedName=generateName();await openNew(c);break;
+        const c=draftCharacter(pick(classKeys),pick(coreStats)); c.generatedName=generateName();await openNew(c);break;
       }
       case "reroll": {
         const form=modal.querySelector("form");
@@ -459,7 +483,7 @@ async function handleAction(event) {
         try {portrait=readDraftPortrait();}
         catch {formError("portraitError");break;}
         const gear=draft.gear;
-        draft=draftCharacter(el.dataset.role,pick(attributes.slice(0,4)));
+        draft=draftCharacter(el.dataset.role,draftBoost);
         draft.name=String(previous.get("name"));
         readDemographics(draft,previous);
         draft.skills=previous.getAll("startingSkill");
@@ -474,6 +498,7 @@ async function handleAction(event) {
         break;
       }
       case "close": modal.close();break;
+      case "tutorial": renderTutorial();break;
       case "crewMenu":
         if(crewMenuTrigger===el)closeCrewMenu(true);
         else showCrewMenu(el);
@@ -661,3 +686,4 @@ main.addEventListener("submit",async event=>{
   }
 });
 render();
+showFirstRunTutorial();
