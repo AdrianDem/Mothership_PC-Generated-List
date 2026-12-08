@@ -1,5 +1,6 @@
 Object.assign(words,{
-  settings:"Настройки|Settings", updates:"Обновления|Updates",
+  settings:"Настройки|Settings", updates:"Обновления|Updates", appMode:"Режим приложения|App mode",
+  modePlayer:"Игрок|Player", modeGm:"ГМ|Warden", gmEnableHelp:"В режиме ГМ доступен раздел генераторов событий.|Warden mode adds an event generator section.",
   themeDark:"Тёмная|Dark", themeLight:"Светлая|Light", themeSystem:"Системная|System",
   settingsVersion:"Версия приложения|App version",
   settingsStorage:"Сохранение персонажей|Character storage",
@@ -13,6 +14,17 @@ Object.assign(words,{
 });
 
 const themes={dark:"themeDark",light:"themeLight",system:"themeSystem"};
+let appMode="player";
+try { if(localStorage.getItem("flight-ledger-mode")==="gm")appMode="gm"; } catch {}
+
+function changeAppMode(value) {
+  if(value!=="player"&&value!=="gm")return;
+  try {localStorage.setItem("flight-ledger-mode",value);} catch {notify("storageError");}
+  appMode=value;
+  render();
+  main.querySelector(`[data-action="appMode"][data-value="${value}"]`)?.focus();
+}
+
 const systemTheme=window.matchMedia("(prefers-color-scheme: light)");
 let theme="dark";
 try {
@@ -105,9 +117,12 @@ function renderCharacterFolder() {
 function renderSettings() {
   const themeButtons=Object.entries(themes).map(([value,label])=>
     button(label,"theme",value,"",`aria-pressed="${theme===value}"`)).join("");
+  const modeButtons=[["player","modePlayer"],["gm","modeGm"]].map(([value,label])=>
+    button(label,"appMode",value,"",`aria-pressed="${appMode===value}"`)).join("");
   main.innerHTML=`<section class="hero"><h1>${t("settings")}</h1></section>
     <div class="settings-grid">${panel("updates",`<p>${t("settingsVersion")} <b>${esc(document.documentElement.dataset.version)}</b></p>
       <div class="actions">${button("checkUpdates","checkUpdates","","primary")}</div>`)}
+    ${panel("appMode",`<p class="muted">${t("gmEnableHelp")}</p><div class="actions">${modeButtons}</div>`)}
     ${panel("display",`<div class="actions">${themeButtons}</div>`)}
     ${panel("settingsStorage",`<div id="character-folder-settings"></div>`)}</div>`;
   renderCharacterFolder();

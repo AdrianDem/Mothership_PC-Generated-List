@@ -412,6 +412,12 @@ async function handleAction(event) {
       case "locale": language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
       case "checkUpdates": await checkUpdates();break;
       case "theme": selectTheme(value);break;
+      case "appMode": changeAppMode(value);break;
+      case "gmRoll":
+      case "gmScene":
+      case "gmViewTable":
+      case "gmEditTable":
+      case "gmRemoveTable": if(appMode==="gm")handleGmAction(action,value);break;
       case "characterFolder": await changeCharacterFolder(true);break;
       case "clearCharacterFolder": await changeCharacterFolder(false);break;
       case "copyAllCharacters": await copyAllCharacters();break;

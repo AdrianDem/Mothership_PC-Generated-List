@@ -37,7 +37,7 @@ function render({top=false}={}) {
   document.documentElement.lang=language;
   applyTheme();
   $("#nav").setAttribute("aria-label",language==="ru"?"Разделы":"Sections");
-  $("#nav").innerHTML=["crew","dice","maps","reference","knowledge","settings"].map(key=>button(key,"nav",key,"",
+  $("#nav").innerHTML=["crew","dice","maps","reference","knowledge",...(appMode==="gm"?["gm"]:[]),"settings"].map(key=>button(key,"nav",key,"",
     (mainView===key||(key==="crew"&&mainView==="profile"))?'aria-current="page"':"")).join("");
   $("#locale").innerHTML=["ru","en"].map(key=>button(key.toUpperCase(),"locale",key,"",`aria-pressed="${key===language}"`)).join("");
   if (mainView==="crew") renderCrew();
@@ -47,6 +47,7 @@ function render({top=false}={}) {
   if (mainView==="reference") renderReference();
   if (mainView==="knowledge") renderKnowledge();
   if (mainView==="settings") renderSettings();
+  if (mainView==="gm"&&appMode==="gm") renderGm();
   if (top) window.scrollTo(0,0);
 }
 
