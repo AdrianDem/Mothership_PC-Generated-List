@@ -1,191 +1,33 @@
-name: Build desktop installers
-
-on:
-  workflow_dispatch:
-    inputs:
-      windows:
-        description: Build and sign the Windows installer
-        type: boolean
-        default: true
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/desktop-release.yml"
-      - "desktop/**"
-      - "Flight Ledger.html"
-      - "VERSION"
-
-concurrency:
-  group: flight-ledger-release
-  cancel-in-progress: false
-
+name: Test Flight Ledger Windows 1.0.8
+on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
-  prepare-release:
-    outputs:
-      release_id: ${{ steps.release.outputs.id }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+  windows-check:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Check SignPath configuration
-        if: github.event_name != 'workflow_dispatch' || inputs.windows
-        shell: bash
-        env:
-          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
-          SIGNPATH_POLICY_SLUG: ${{ vars.SIGNPATH_POLICY_SLUG }}
-          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
-        run: |
-          for setting in SIGNPATH_ORGANIZATION_ID SIGNPATH_PROJECT_SLUG SIGNPATH_POLICY_SLUG SIGNPATH_API_TOKEN; do
-            if [[ -z "${!setting}" ]]; then
-              echo "::error::Configure $setting after SignPath approves the project."
-              exit 1
-            fi
-          done
-
-      - name: Create the versioned release before packaging
-        id: release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          version="$(cat VERSION)"
-          tag="app-v$version"
-          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" \
-              --title "Flight Ledger $version" \
-              --notes "See the README for installation instructions and the [Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/CODE_SIGNING.md)."
-          fi
-          id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .id)"
-          [[ "$id" =~ ^[0-9]+$ ]]
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-
-  package:
-    needs: prepare-release
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
-    permissions:
-      actions: read
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows x64
-            runner: windows-latest
-            args: --target x86_64-pc-windows-msvc
-          - name: Linux x64
-            runner: ubuntu-22.04
-            args: --target x86_64-unknown-linux-gnu
-          - name: macOS universal
-            runner: macos-latest
-            args: --target universal-apple-darwin
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Install Linux packaging dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
-
       - uses: actions/setup-node@v6
         with:
-          node-version: "24"
-
+          node-version: '24'
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-
-      - name: Verify the shared release version
-        run: node scripts/version.mjs --check
-
-      - name: Install the pinned Tauri CLI and generate application icons
+      - run: node frontend/build.mjs --check
+      - run: node scripts/version.mjs --check
+      - name: Prepare desktop assets and icons
         working-directory: desktop
         run: |
-          npm install --no-audit --no-fund
-          npm run tauri icon -- icon.png
-
-      - name: Build and attach Linux and macOS installers
-        if: runner.os != 'Windows'
-        uses: tauri-apps/tauri-action@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          projectPath: desktop
-          tauriScript: npm run tauri
-          args: ${{ matrix.args }}
-          releaseId: ${{ needs.prepare-release.outputs.release_id }}
-          includeUpdaterJson: false
-      - name: Build and stage the Windows NSIS installer
-        if: runner.os == 'Windows' && (github.event_name != 'workflow_dispatch' || inputs.windows)
-        id: windows-package
-        shell: pwsh
-        working-directory: desktop
-        run: |
-          $version = (Get-Content -Raw ../VERSION).Trim()
-          npm.cmd run tauri build -- --target x86_64-pc-windows-msvc
+          npm.cmd install --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $installer = "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Flight Ledger_${version}_x64-setup.exe"
-          New-Item -ItemType Directory -Force ../windows-unsigned | Out-Null
-          Copy-Item -LiteralPath $installer -Destination '../windows-unsigned/Flight Ledger Setup.exe'
-          "version=$version" >> $env:GITHUB_OUTPUT
-
-      - name: Upload the unsigned installer for SignPath
-        if: steps.windows-package.outcome == 'success'
-        id: windows-unsigned
-        uses: actions/upload-artifact@v7
+          npm.cmd run tauri icon -- icon.png
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm.cmd run prepare
+      - name: Build Windows installer for local testing
+        working-directory: desktop
+        run: npm.cmd run tauri build -- --target x86_64-pc-windows-msvc
+      - uses: actions/upload-artifact@v7
         with:
-          name: windows-unsigned-nsis
-          path: windows-unsigned/Flight Ledger Setup.exe
+          name: flight-ledger-1.0.8-windows-test
+          path: desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*setup.exe
           if-no-files-found: error
-
-      - name: Request the Windows signature from SignPath
-        if: steps.windows-unsigned.outcome == 'success'
-        id: windows-signed
-        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
-          artifact-configuration-slug: windows-nsis-v1
-          github-artifact-id: ${{ steps.windows-unsigned.outputs.artifact-id }}
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: windows-signed
-          parameters: |
-            version: ${{ toJSON(steps.windows-package.outputs.version) }}
-
-      - name: Verify the signed installer and upload it to the release
-        if: steps.windows-signed.outcome == 'success'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $version = (Get-Content -Raw VERSION).Trim()
-          $installer = 'windows-signed/Flight Ledger Setup.exe'
-          ./desktop/signpath/verify-installer.ps1 -Path $installer -Version $version
-          $filename = "Flight.Ledger_${version}_x64-setup.exe"
-          $signed = Join-Path 'windows-signed' $filename
-          Copy-Item -LiteralPath $installer -Destination $signed
-          gh release upload "app-v$version" $signed --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-  arch:
-    needs: package
-    permissions:
-      contents: write
-    uses: ./.github/workflows/arch-release.yml
-
-  source:
-    needs: package
-    permissions:
-      contents: write
-    uses: ./.github/workflows/source-archive.yml
