@@ -102,6 +102,9 @@ Var AppStartMenuFolder
 ; empty when we are not migrating away from WiX
 Var WixUninstallKey
 
+; This variable is used by Tauri’s reinstall page to locate the existing installation.
+Var PreviousInstallDir
+
 ; Main binary name of a previous installation, read from the registry.
 ; We used to use the product name as main binary name,
 ; so this is not necessarily `${MAINBINARYNAME}.exe`
