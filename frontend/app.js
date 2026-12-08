@@ -5,7 +5,8 @@ Object.assign(words,{
   pasteCode:"Вставьте код карты|Paste a map code", copyCode:"Скопировать код|Copy code", downloadCode:"Скачать код в TXT|Download code as TXT", mapCodeFile:"Загрузить код из TXT|Load code from TXT",
   failedCopy:"Выделите код и скопируйте вручную.|Select and copy the code manually.", copied:"Код скопирован|Code copied",
   shareHelp:"Код содержит план, сетку и жетоны. Игроки увидят снимок карты на момент создания кода. Для обновления отправьте новый код.|The code contains the image, grid, and tokens. Players see a snapshot from when you made the code. Send a new code to share updates.",
-  wrongCode:"Проверьте, что код скопирован целиком.|Make sure the entire code was copied."
+  wrongCode:"Проверьте, что код скопирован целиком.|Make sure the entire code was copied.",
+  crewActions:"Действия персонажа|Character actions", crewImport:"Импортировать JSON|Import JSON"
 });
 
 function modalForm(title,content,onSubmit,extra="",submit="save",submitClass="primary") {
@@ -171,13 +172,21 @@ function editDetails() {
     },button("duplicate","duplicate")+button("remove","delete","","danger"));
   connectStressFields();
 }
-function confirmCharacterDeletion() {
-  const c=current;
+function confirmCharacterDeletion(c) {
   modalForm(t("removeQuestion"),`<p><strong dir="auto">${esc(nameOf(c))}</strong></p>`,()=>{
     const task=characterWrites.then(async()=>{
       await writeRecords([],c.id);
-      if(current?.id!==c.id)return;
-      current=null;mainView="crew";crewPage=[null];render({top:true});
+      if(current?.id===c.id) {
+        current=null;
+        if(mainView==="profile") {
+          mainView="crew";crewPage=[null];render({top:true});
+          return;
+        }
+      }
+      if(mainView==="crew") {
+        crewPage=[null];
+        await loadCrew();
+      }
     });
     characterWrites=task.catch(()=>{});
     return task;
@@ -329,11 +338,73 @@ async function importCharacters(file) {
   crewPage=[null]; render();notify("imported",String(records.length));
 }
 
+const crewMenu=$("#crew-menu");
+let crewMenuTrigger=null;
+
+function closeCrewMenu(restoreFocus=false) {
+  if(crewMenu.hidden)return;
+  crewMenu.hidden=true;
+  crewMenuTrigger.setAttribute("aria-expanded","false");
+  if(restoreFocus&&crewMenuTrigger.isConnected)crewMenuTrigger.focus({preventScroll:true});
+  crewMenuTrigger=null;
+}
+
+function showCrewMenu(trigger,point) {
+  closeCrewMenu();
+  crewMenuTrigger=trigger;
+  trigger.setAttribute("aria-expanded","true");
+  crewMenu.setAttribute("aria-label",trigger.getAttribute("aria-label"));
+  const {value}=trigger.dataset;
+  const menuItem='role="menuitem" tabindex="-1"';
+  crewMenu.innerHTML=button("edit","editCrew",value,"",menuItem)+
+    button("remove","deleteCrew",value,"danger",menuItem)+button("crewImport","import","","",menuItem);
+  crewMenu.style.left=crewMenu.style.top="0px";
+  crewMenu.hidden=false;
+  const anchor=trigger.getBoundingClientRect();
+  const {width,height}=crewMenu.getBoundingClientRect();
+  crewMenu.style.left=`${clamp(point?.x??anchor.right-width,8,Math.max(8,document.documentElement.clientWidth-width-8))}px`;
+  crewMenu.style.top=`${clamp(point?.y??anchor.bottom+4,8,Math.max(8,window.innerHeight-height-8))}px`;
+  crewMenu.querySelector("button").focus({preventScroll:true});
+}
+
+main.addEventListener("contextmenu",event=>{
+  const trigger=event.target.closest(".crew-row")?.querySelector(".crew-menu-trigger");
+  if(!trigger||modal.open)return;
+  event.preventDefault();
+  const point=event.clientX||event.clientY?{x:event.clientX,y:event.clientY}:undefined;
+  showCrewMenu(trigger,point);
+});
+document.addEventListener("pointerdown",event=>{
+  if(!crewMenu.contains(event.target)&&!crewMenuTrigger?.contains(event.target))closeCrewMenu();
+});
+document.addEventListener("focusin",event=>{
+  if(!crewMenu.contains(event.target)&&event.target!==crewMenuTrigger)closeCrewMenu();
+});
+window.addEventListener("resize",()=>closeCrewMenu(true));
+document.addEventListener("wheel",event=>{
+  if(!crewMenu.contains(event.target))closeCrewMenu();
+},{passive:true});
+document.addEventListener("keydown",event=>{
+  if(crewMenu.hidden)return;
+  if(event.key==="Escape"||event.key==="Tab") {
+    if(event.key==="Escape")event.preventDefault();
+    closeCrewMenu(true);
+    return;
+  }
+  const items=Array.from(crewMenu.querySelectorAll("button"));
+  const index=items.indexOf(document.activeElement);
+  const keys={ArrowDown:(index+1)%items.length,ArrowUp:(index+items.length-1)%items.length,Home:0,End:items.length-1};
+  if(!Object.hasOwn(keys,event.key))return;
+  event.preventDefault();
+  items[keys[event.key]].focus();
+});
+
 let pending=false;
 async function handleAction(event) {
   const el=event.target.closest("[data-action]");
   if(!el||pending)return;
   const {action,value}=el.dataset;
+  if(crewMenu.contains(el))closeCrewMenu(true);
   pending=true;
   try {
     switch(action) {
@@ -361,9 +432,18 @@ async function handleAction(event) {
         break;
       }
       case "close": modal.close();break;
+      case "crewMenu":
+        if(crewMenuTrigger===el)closeCrewMenu(true);
+        else showCrewMenu(el);
+        break;
+      case "editCrew":
       case "open": {
         const c=await readRecord("crew",value);
-        if(c){current=c;mainView="profile";tab="sheet";catalogQuery="";render({top:true});}break;
+        if(c){
+          current=c;mainView="profile";tab="sheet";catalogQuery="";render({top:true});
+          if(action==="editCrew")editDetails();
+        }
+        break;
       }
       case "prev": if(crewPage.length>1){crewPage.pop();await loadCrew();}break;
       case "next": if(nextPage){crewPage.push(nextPage);await loadCrew();}break;
@@ -395,7 +475,12 @@ async function handleAction(event) {
       }
       case "clearPortrait": await changeCharacter(c=>{c.portrait="";});modal.close();break;
       case "duplicate": {const c=structuredClone(current);c.id=uuid();c.name=nameOf(c)+" ("+t("copy")+")";await openNew(c);modal.close();break;}
-      case "delete": confirmCharacterDeletion();break;
+      case "delete": confirmCharacterDeletion(current);break;
+      case "deleteCrew": {
+        const c=await readRecord("listing",value);
+        if(c)confirmCharacterDeletion(c);
+        break;
+      }
       case "item": editItem(value);break;
       case "deleteItem": await changeCharacter(c=>{c.gear=c.gear.filter(item=>item.id!==value);});modal.close();break;
       case "ammo": {

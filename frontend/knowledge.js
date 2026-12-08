@@ -10,6 +10,7 @@ const guide = [
     "«Быстрая генерация» сразу создаёт персонажа со случайным классом, именем и стартовыми параметрами.|Quick generate immediately creates a character with a random class, name, and starting values."
   ]],
   ["Лист и сохранение|Character sheet and saving",[
+    "В «Экипаже» нажмите правой кнопкой на строку персонажа или выберите «⋯». В меню можно открыть редактирование, удалить выбранного персонажа с подтверждением или импортировать лист из JSON.|In Crew, right-click a character or select ⋯. Use the menu to edit, confirm deletion of the selected character, or import a sheet from JSON.",
     "Откройте персонажа в разделе «Экипаж». Кнопками «−» и «+» меняйте здоровье, раны, стресс и броню. Крупное число на карточке стресса показывает текущее значение, а подпись ниже — минимум персонажа. Предел по правилам равен 20. Для изменения максимального здоровья, статуса и других полей откройте «Редактировать». Портрет можно загрузить прямо на листе.|Open a character in Crew. Use − and + to track Health, Wounds, Stress, and Armor. The large Stress number is the current value, and the caption below shows the character’s minimum. The rules cap Stress at 20. To change maximum Health, status, or other fields, choose Edit. You can upload a portrait directly from the sheet.",
     "Счётчики, отметки навыков и броски сохраняются сразу. Для полей в окне редактирования и записей в журнале нажмите «Сохранить».|Counters, skill selections, and rolls are saved immediately. Choose Save when editing profile fields or journal entries."
   ]],

@@ -24,7 +24,7 @@ SOFTWARE.
 
 
 -->
-<html lang="ru" data-version="1.0.4">
+<html lang="ru" data-version="1.0.5">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -152,6 +152,12 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 .guide details{display:block}
 .guide summary{cursor:pointer;font-weight:700}
 .guide details p{margin-block:10px;color:var(--text);max-width:76ch}
+.crew-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:4px 8px 4px 4px}
+.crew-open{display:flex;align-items:center;gap:10px;min-width:0;text-align:start;padding:8px;border-color:transparent;background:transparent}
+.crew-menu-trigger{min-width:42px;padding-inline:8px;font-size:1.25rem}
+.crew-menu{position:fixed;z-index:5;min-width:min(190px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;padding:5px;border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:0 6px 24px #0006}
+.crew-menu:not([hidden]){display:grid;gap:3px}
+.crew-menu button{text-align:start}
 #update-result a{overflow-wrap:anywhere}
 @media(max-width:500px){
   .main{padding-inline:12px;gap:14px}
@@ -167,13 +173,14 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.4</small></div></div>
+  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.5</small></div></div>
   <nav id="nav"></nav>
   <div class="locale" id="locale"></div>
 </aside>
 <main id="main" class="main"></main>
 </div>
 <dialog id="dialog"></dialog>
+<div id="crew-menu" class="crew-menu" role="menu" hidden></div>
 <div id="notice" role="status" hidden></div>
 <section id="print-sheet"></section>
 <input type="file" id="picker" hidden>
@@ -518,8 +525,10 @@ async function loadCrew() {
     if (token!==listRequest || !area.isConnected) return;
     nextPage=next;
     const paging=next||crewPage.length>1;
-    const cards=rows.map(c=>`<button class="row" data-action="open" data-value="${esc(c.id)}">${avatar(c)}<span class="rowText"><strong>${esc(nameOf(c))}</strong>
-      <small>${bi(classes[c.role].name)} · ${t(c.status)} · ${t("score")} ${c.score}</small></span><span aria-hidden="true">↗</span></button>`).join("");
+    const cards=rows.map(c=>`<div class="row crew-row"><button type="button" class="crew-open" data-action="open" data-value="${esc(c.id)}">
+      ${avatar(c)}<span class="rowText"><strong>${esc(nameOf(c))}</strong>
+      <small>${bi(classes[c.role].name)} · ${t(c.status)} · ${t("score")} ${c.score}</small></span><span aria-hidden="true">↗</span></button>
+      ${button("⋯","crewMenu",c.id,"crew-menu-trigger",`aria-label="${esc(t("crewActions")+": "+nameOf(c))}" aria-haspopup="menu" aria-expanded="false"`)}</div>`).join("");
     area.innerHTML=(cards||`<div class="empty"><h2>${t(search||statusFilter||paging?"nothing":"empty")}</h2></div>`)+
       (paging?`<div class="title-line" style="margin-top:12px">${button("prev","prev","","",crewPage.length<=1?"disabled":"")}
       <span class="muted">${t("page")} ${crewPage.length}</span>${button("next","next","","",next?"":"disabled")}</div>`:"");
@@ -1371,6 +1380,7 @@ const guide = [
     "«Быстрая генерация» сразу создаёт персонажа со случайным классом, именем и стартовыми параметрами.|Quick generate immediately creates a character with a random class, name, and starting values."
   ]],
   ["Лист и сохранение|Character sheet and saving",[
+    "В «Экипаже» нажмите правой кнопкой на строку персонажа или выберите «⋯». В меню можно открыть редактирование, удалить выбранного персонажа с подтверждением или импортировать лист из JSON.|In Crew, right-click a character or select ⋯. Use the menu to edit, confirm deletion of the selected character, or import a sheet from JSON.",
     "Откройте персонажа в разделе «Экипаж». Кнопками «−» и «+» меняйте здоровье, раны, стресс и броню. Крупное число на карточке стресса показывает текущее значение, а подпись ниже — минимум персонажа. Предел по правилам равен 20. Для изменения максимального здоровья, статуса и других полей откройте «Редактировать». Портрет можно загрузить прямо на листе.|Open a character in Crew. Use − and + to track Health, Wounds, Stress, and Armor. The large Stress number is the current value, and the caption below shows the character’s minimum. The rules cap Stress at 20. To change maximum Health, status, or other fields, choose Edit. You can upload a portrait directly from the sheet.",
     "Счётчики, отметки навыков и броски сохраняются сразу. Для полей в окне редактирования и записей в журнале нажмите «Сохранить».|Counters, skill selections, and rolls are saved immediately. Choose Save when editing profile fields or journal entries."
   ]],
@@ -1482,7 +1492,8 @@ Object.assign(words,{
   pasteCode:"Вставьте код карты|Paste a map code", copyCode:"Скопировать код|Copy code", downloadCode:"Скачать код в TXT|Download code as TXT", mapCodeFile:"Загрузить код из TXT|Load code from TXT",
   failedCopy:"Выделите код и скопируйте вручную.|Select and copy the code manually.", copied:"Код скопирован|Code copied",
   shareHelp:"Код содержит план, сетку и жетоны. Игроки увидят снимок карты на момент создания кода. Для обновления отправьте новый код.|The code contains the image, grid, and tokens. Players see a snapshot from when you made the code. Send a new code to share updates.",
-  wrongCode:"Проверьте, что код скопирован целиком.|Make sure the entire code was copied."
+  wrongCode:"Проверьте, что код скопирован целиком.|Make sure the entire code was copied.",
+  crewActions:"Действия персонажа|Character actions", crewImport:"Импортировать JSON|Import JSON"
 });
 
 function modalForm(title,content,onSubmit,extra="",submit="save",submitClass="primary") {
@@ -1648,13 +1659,21 @@ function editDetails() {
     },button("duplicate","duplicate")+button("remove","delete","","danger"));
   connectStressFields();
 }
-function confirmCharacterDeletion() {
-  const c=current;
+function confirmCharacterDeletion(c) {
   modalForm(t("removeQuestion"),`<p><strong dir="auto">${esc(nameOf(c))}</strong></p>`,()=>{
     const task=characterWrites.then(async()=>{
       await writeRecords([],c.id);
-      if(current?.id!==c.id)return;
-      current=null;mainView="crew";crewPage=[null];render({top:true});
+      if(current?.id===c.id) {
+        current=null;
+        if(mainView==="profile") {
+          mainView="crew";crewPage=[null];render({top:true});
+          return;
+        }
+      }
+      if(mainView==="crew") {
+        crewPage=[null];
+        await loadCrew();
+      }
     });
     characterWrites=task.catch(()=>{});
     return task;
@@ -1806,11 +1825,73 @@ async function importCharacters(file) {
   crewPage=[null]; render();notify("imported",String(records.length));
 }
 
+const crewMenu=$("#crew-menu");
+let crewMenuTrigger=null;
+
+function closeCrewMenu(restoreFocus=false) {
+  if(crewMenu.hidden)return;
+  crewMenu.hidden=true;
+  crewMenuTrigger.setAttribute("aria-expanded","false");
+  if(restoreFocus&&crewMenuTrigger.isConnected)crewMenuTrigger.focus({preventScroll:true});
+  crewMenuTrigger=null;
+}
+
+function showCrewMenu(trigger,point) {
+  closeCrewMenu();
+  crewMenuTrigger=trigger;
+  trigger.setAttribute("aria-expanded","true");
+  crewMenu.setAttribute("aria-label",trigger.getAttribute("aria-label"));
+  const {value}=trigger.dataset;
+  const menuItem='role="menuitem" tabindex="-1"';
+  crewMenu.innerHTML=button("edit","editCrew",value,"",menuItem)+
+    button("remove","deleteCrew",value,"danger",menuItem)+button("crewImport","import","","",menuItem);
+  crewMenu.style.left=crewMenu.style.top="0px";
+  crewMenu.hidden=false;
+  const anchor=trigger.getBoundingClientRect();
+  const {width,height}=crewMenu.getBoundingClientRect();
+  crewMenu.style.left=`${clamp(point?.x??anchor.right-width,8,Math.max(8,document.documentElement.clientWidth-width-8))}px`;
+  crewMenu.style.top=`${clamp(point?.y??anchor.bottom+4,8,Math.max(8,window.innerHeight-height-8))}px`;
+  crewMenu.querySelector("button").focus({preventScroll:true});
+}
+
+main.addEventListener("contextmenu",event=>{
+  const trigger=event.target.closest(".crew-row")?.querySelector(".crew-menu-trigger");
+  if(!trigger||modal.open)return;
+  event.preventDefault();
+  const point=event.clientX||event.clientY?{x:event.clientX,y:event.clientY}:undefined;
+  showCrewMenu(trigger,point);
+});
+document.addEventListener("pointerdown",event=>{
+  if(!crewMenu.contains(event.target)&&!crewMenuTrigger?.contains(event.target))closeCrewMenu();
+});
+document.addEventListener("focusin",event=>{
+  if(!crewMenu.contains(event.target)&&event.target!==crewMenuTrigger)closeCrewMenu();
+});
+window.addEventListener("resize",()=>closeCrewMenu(true));
+document.addEventListener("wheel",event=>{
+  if(!crewMenu.contains(event.target))closeCrewMenu();
+},{passive:true});
+document.addEventListener("keydown",event=>{
+  if(crewMenu.hidden)return;
+  if(event.key==="Escape"||event.key==="Tab") {
+    if(event.key==="Escape")event.preventDefault();
+    closeCrewMenu(true);
+    return;
+  }
+  const items=Array.from(crewMenu.querySelectorAll("button"));
+  const index=items.indexOf(document.activeElement);
+  const keys={ArrowDown:(index+1)%items.length,ArrowUp:(index+items.length-1)%items.length,Home:0,End:items.length-1};
+  if(!Object.hasOwn(keys,event.key))return;
+  event.preventDefault();
+  items[keys[event.key]].focus();
+});
+
 let pending=false;
 async function handleAction(event) {
   const el=event.target.closest("[data-action]");
   if(!el||pending)return;
   const {action,value}=el.dataset;
+  if(crewMenu.contains(el))closeCrewMenu(true);
   pending=true;
   try {
     switch(action) {
@@ -1838,9 +1919,18 @@ async function handleAction(event) {
         break;
       }
       case "close": modal.close();break;
+      case "crewMenu":
+        if(crewMenuTrigger===el)closeCrewMenu(true);
+        else showCrewMenu(el);
+        break;
+      case "editCrew":
       case "open": {
         const c=await readRecord("crew",value);
-        if(c){current=c;mainView="profile";tab="sheet";catalogQuery="";render({top:true});}break;
+        if(c){
+          current=c;mainView="profile";tab="sheet";catalogQuery="";render({top:true});
+          if(action==="editCrew")editDetails();
+        }
+        break;
       }
       case "prev": if(crewPage.length>1){crewPage.pop();await loadCrew();}break;
       case "next": if(nextPage){crewPage.push(nextPage);await loadCrew();}break;
@@ -1872,7 +1962,12 @@ async function handleAction(event) {
       }
       case "clearPortrait": await changeCharacter(c=>{c.portrait="";});modal.close();break;
       case "duplicate": {const c=structuredClone(current);c.id=uuid();c.name=nameOf(c)+" ("+t("copy")+")";await openNew(c);modal.close();break;}
-      case "delete": confirmCharacterDeletion();break;
+      case "delete": confirmCharacterDeletion(current);break;
+      case "deleteCrew": {
+        const c=await readRecord("listing",value);
+        if(c)confirmCharacterDeletion(c);
+        break;
+      }
       case "item": editItem(value);break;
       case "deleteItem": await changeCharacter(c=>{c.gear=c.gear.filter(item=>item.id!==value);});modal.close();break;
       case "ammo": {

@@ -41,6 +41,12 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 .guide details{display:block}
 .guide summary{cursor:pointer;font-weight:700}
 .guide details p{margin-block:10px;color:var(--text);max-width:76ch}
+.crew-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:4px 8px 4px 4px}
+.crew-open{display:flex;align-items:center;gap:10px;min-width:0;text-align:start;padding:8px;border-color:transparent;background:transparent}
+.crew-menu-trigger{min-width:42px;padding-inline:8px;font-size:1.25rem}
+.crew-menu{position:fixed;z-index:5;min-width:min(190px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;padding:5px;border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:0 6px 24px #0006}
+.crew-menu:not([hidden]){display:grid;gap:3px}
+.crew-menu button{text-align:start}
 #update-result a{overflow-wrap:anywhere}
 @media(max-width:500px){
   .main{padding-inline:12px;gap:14px}
