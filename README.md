@@ -8,16 +8,16 @@ Flight Ledger — неофициальное приложение с откры�
 
 Данные настольного приложения хранятся отдельно от браузера. Переносите старые листы через JSON, а карты — через код. Инструкции для сборки из исходников есть в [desktop/README.md](desktop/README.md).
 
-В версии 1.0.6 откройте **Настройки → Проверить обновления**. Приложение запросит последний стабильный релиз и предложит файлы для вашей системы. Скачивание открывается в браузере, а установку вы запускаете сами. Для проверки нужен интернет. В версиях 1.0.4 и 1.0.5 эта кнопка находится в «Базе знаний».
+В обновлённой версии 1.0.5 откройте **Настройки → Проверить обновления**. Приложение запросит последний стабильный релиз и предложит файлы для вашей системы. Скачивание открывается в браузере, а установку вы запускаете сами. Для проверки нужен интернет. В версии 1.0.4 и первоначальной сборке 1.0.5 эта кнопка находится в «Базе знаний».
 
 Там же можно выбрать тёмную, светлую или системную тему. В настольном приложении можно указать папку для автосохранения копий листов. Каждый персонаж получает отдельный JSON-файл, который можно импортировать обратно в Flight Ledger. Рабочие данные хранятся на устройстве.
 
 ### Arch Linux x86_64
 
-Скачайте `flight-ledger-1.0.5-1-x86_64.pkg.tar.zst` со [страницы релиза](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.5) и установите его через pacman.
+Скачайте `flight-ledger-1.0.5-2-x86_64.pkg.tar.zst` со [страницы релиза](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.5) и установите его через pacman.
 
 ```sh
-sudo pacman -U ./flight-ledger-1.0.5-1-x86_64.pkg.tar.zst
+sudo pacman -U ./flight-ledger-1.0.5-2-x86_64.pkg.tar.zst
 ```
 
 После установки откройте Flight Ledger из меню приложений или выполните `flight-ledger`.
@@ -76,16 +76,16 @@ Installers are published on [GitHub Releases](https://github.com/AdrianDem/Mothe
 
 The desktop app and browser edition have separate local storage. Transfer existing characters through JSON and maps through map codes. See [desktop/README.md](desktop/README.md) to build from source.
 
-In version 1.0.6, open **Settings → Check for updates**. The app checks the latest stable release and offers files for your system. Downloads open in your browser and you start installation yourself. Checking requires an internet connection. In 1.0.4 and 1.0.5, the button is in the Knowledge Base.
+In the rebuilt 1.0.5, open **Settings → Check for updates**. The app checks the latest stable release and offers files for your system. Downloads open in your browser and you start installation yourself. Checking requires an internet connection. In 1.0.4 and the original 1.0.5 build, the button is in the Knowledge Base.
 
 Settings also offers dark, light, and system themes. On desktop, choose a folder for automatic copies of your sheets. Each character has a separate JSON file that can be imported back into Flight Ledger. Working data stays on your device.
 
 ### Arch Linux x86_64
 
-Download `flight-ledger-1.0.5-1-x86_64.pkg.tar.zst` from the [release page](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.5) and install it with pacman.
+Download `flight-ledger-1.0.5-2-x86_64.pkg.tar.zst` from the [release page](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.5) and install it with pacman.
 
 ```sh
-sudo pacman -U ./flight-ledger-1.0.5-1-x86_64.pkg.tar.zst
+sudo pacman -U ./flight-ledger-1.0.5-2-x86_64.pkg.tar.zst
 ```
 
 Open Flight Ledger from the application menu or run `flight-ledger`.

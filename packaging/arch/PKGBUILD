@@ -1,7 +1,7 @@
 # Maintainer: AdrianDem
 pkgname=flight-ledger
-pkgver=1.0.10
-pkgrel=1
+pkgver=1.0.5
+pkgrel=2
 pkgdesc='Offline character sheets, dice, and maps for Mothership 1e'
 arch=('x86_64')
 url='https://github.com/AdrianDem/Mothership_PC-Generated-List'

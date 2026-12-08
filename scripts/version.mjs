@@ -13,6 +13,15 @@ const arg = process.argv[2];
 const verify = arg === "--check";
 const version = verify ? old : arg;
 if (!/^\d+\.\d+\.\d+$/u.test(version ?? "")) throw new Error("Provide a major.minor.patch version.");
+const androidCodeUrl = new URL("android/VERSION_CODE", root);
+const storedCode = Number((await readFile(androidCodeUrl, "utf8")).trim());
+const [major, minor, patch] = version.split(".").map(Number);
+const minimumCode = major * 1000000 + minor * 1000 + patch;
+const androidCode = verify || version === old ? storedCode : Math.max(storedCode + 1, minimumCode);
+if (!Number.isSafeInteger(androidCode) || minor > 999 || patch > 999 ||
+    androidCode < Math.max(1, minimumCode) || androidCode > 2100000000) {
+  throw new Error("Invalid Android VERSION_CODE or version components.");
+}
 for (const [file, pattern] of files) {
   const url = new URL(file, root);
   const input = await readFile(url, "utf8");
@@ -22,5 +31,8 @@ for (const [file, pattern] of files) {
   if (verify && updated !== input) throw new Error("Version differs from VERSION in " + file);
   if (!verify && updated !== input) await writeFile(url, updated, "utf8");
 }
-if (!verify) await writeFile(versionUrl, version + "\n", "utf8");
+if (!verify) {
+  if (androidCode !== storedCode) await writeFile(androidCodeUrl, androidCode + "\n", "utf8");
+  await writeFile(versionUrl, version + "\n", "utf8");
+}
 console.log((verify ? "Verified " : "Set ") + version);

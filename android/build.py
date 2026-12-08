@@ -39,8 +39,9 @@ def build(args):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise SystemExit("VERSION must use major.minor.patch.")
     major, minor, patch = (int(value) for value in version.split("."))
-    code = major * 1_000_000 + minor * 1_000 + patch
-    if minor > 999 or patch > 999 or not 1 <= code <= 2_100_000_000:
+    minimum_code = major * 1_000_000 + minor * 1_000 + patch
+    code = int((ANDROID / "VERSION_CODE").read_text(encoding="utf-8").strip())
+    if minor > 999 or patch > 999 or not max(1, minimum_code) <= code <= 2_100_000_000:
         raise SystemExit("Version components exceed the Android versionCode limits.")
 
     sdk = sdk_path()
