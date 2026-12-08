@@ -1,7 +1,7 @@
 # Maintainer: AdrianDem
 pkgname=flight-ledger
-pkgver=1.0.5
-pkgrel=2
+pkgver=1.0.6
+pkgrel=1
 pkgdesc='Offline character sheets, dice, and maps for Mothership 1e'
 arch=('x86_64')
 url='https://github.com/AdrianDem/Mothership_PC-Generated-List'
@@ -23,7 +23,9 @@ build() {
 package() {
   cd "$srcdir/$pkgname"
   install -Dm755 "$srcdir/flight-ledger-target/x86_64-unknown-linux-gnu/release/flight-ledger" \
-    "$pkgdir/usr/bin/flight-ledger"
+    "$pkgdir/opt/LogovoChertil/Flight Ledger/flight-ledger"
+  install -d "$pkgdir/usr/bin"
+  ln -s '../../opt/LogovoChertil/Flight Ledger/flight-ledger' "$pkgdir/usr/bin/flight-ledger"
   install -Dm644 desktop/icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/flight-ledger.png"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 FONT-LICENSE.txt "$pkgdir/usr/share/licenses/$pkgname/FONT-LICENSE.txt"

@@ -21,6 +21,11 @@ Object.assign(words,{
   frag:"Осколочная граната|Frag grenade", rollWeapon:"Оружие или формула|Weapon or formula",
   damageFormula:"Формула урона|Damage formula", customFormula:"Своя формула|Custom formula",
   chooseRollCharacter:"Выбрать персонажа|Select character", noRollCharacter:"Свободные броски|Standalone rolls",
+  pickRollResult:"Выберите персонажа из списка.|Select a character from the list.",
+  moreRollResults:"Уточните имя, чтобы увидеть нужного персонажа.|Narrow the name to find the character you want.",
+  rollSelected:"Выбрать|Select", dicePool:"Набор кубиков|Dice pool",
+  throwPool:"Бросить набор|Roll pool", emptyPool:"Укажите количество хотя бы для одного типа кубиков.|Enter a quantity for at least one die type.",
+  tooManyDice:"В одном броске можно использовать до 100 кубиков.|A roll can contain up to 100 dice.",
   standardExample:"Типовой бросок|Standard roll"
 });
 
@@ -69,7 +74,7 @@ function deathDescription(row) {
 const restTarget=c=>Math.min(...attributes.slice(4).map(key=>c.stats[key]));
 function stressAfter(row,c) {
   if(row.outcome==="failure"||row.outcome==="criticalFailure")return Math.min(STRESS_LIMIT,c.stress+1);
-  if(row.label==="restRoll")return Math.max(c.minStress,c.stress-Number(row.result)%10);
+  if(row.label==="restRoll")return Math.max(stressFloor(c),c.stress-Number(row.result)%10);
   return c.stress;
 }
 function damageValue(formula,strength,mode) {
@@ -96,6 +101,8 @@ function updateDiceHistory() {
 }
 const hiddenDeath=new Map();
 async function recordRoll(row, character, applyStress=false) {
+  row.rolledAt??=Date.now();
+  row.skill??="";
   if(character){
     await changeCharacter(record=>{
       if(applyStress)record.stress=stressAfter(row,record);
@@ -124,8 +131,11 @@ function rollCheck(key) {
     (rest?`<p class="muted">${t("restBased")}</p>`:"")+skillSelect+rollMode(),async data=>{
     const checkedKey=data.get("checkKey")||key;
     const base=choices&&c?c.stats[checkedKey]:rating;
-    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[data.get("skill")]?.bonus||0);
+    const skillKey=data.get("skill");
+    const skill=own(skills,skillKey)?skillKey:"";
+    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0);
     const row=makeCheck(checkedKey,target,data.get("mode"));
+    row.skill=skill;
     const failed=["failure","criticalFailure"].includes(row.outcome);
     const extra=rest&&c?`<p>${t("restChange")} · ${stressAfter(row,c)-c.stress}</p>`:
       (c&&failed?`<p>${t(c.stress<STRESS_LIMIT?"addStress":"overflow")}</p>`:"");
@@ -182,7 +192,7 @@ function deathRoll() {
   const id=c?.id??null;
   if(hiddenDeath.has(id)){concealDeath(c);return;}
   modalForm(t("deathRoll"),`<p>${t("deathBlind")}</p>`,()=>{
-    hiddenDeath.set(id,makeDeath(die(10)%10));
+    hiddenDeath.set(id,{...makeDeath(die(10)%10),rolledAt:Date.now()});
     concealDeath(c);
     return false;
   },"","roll");
@@ -206,25 +216,53 @@ function routeRoll(type) {
 }
 
 async function pickRollCharacter() {
-  const {rows}=await readPage(null,"","");
-  modalForm(t("chooseRollCharacter"),`<label>${t("search")}<input type="search" id="roll-crew-query"></label>
-    <label>${t("crew")}<select name="character" id="roll-crew-options">
-      ${option("","noRollCharacter")}${rows.map(c=>option(c.id,nameOf(c),current?.id)).join("")}</select></label>`,async data=>{
-    const id=data.get("character");
-    current=id?await readRecord("crew",id):null;
-    renderDice();
-  });
-  const queryInput=$("#roll-crew-query"), select=$("#roll-crew-options");
-  let timer;
-  queryInput.addEventListener("input",()=>{
-    const query=queryInput.value.trim().toLowerCase();
+  const initial=await readPage(null,"","");
+  modalForm(t("chooseRollCharacter"),`<label>${t("search")}<input type="search" id="roll-crew-query" autocomplete="off"></label>
+    <label>${t("crew")}<select name="character" id="roll-crew-options" size="5"></select></label>
+    <small id="roll-crew-status" class="muted" role="status" hidden></small>`,async ()=>{
     clearTimeout(timer);
-    timer=setTimeout(async()=>{
-      try{
-        const {rows:found}=await readPage(null,query,"");
-        if(queryInput.isConnected&&queryInput.value.trim().toLowerCase()===query)
-          select.innerHTML=option("","noRollCharacter")+found.map(c=>option(c.id,nameOf(c),current?.id)).join("");
-      }catch(error){report(error);}
-    },140);
+    if(renderedQuery!==query()&&!await refresh(query()))return false;
+    if(!select.value){
+      if(select.options.length>1)formError("pickRollResult");
+      return false;
+    }
+    const selected=await readRecord("crew",select.value);
+    if(!selected||!visibleCrewMember(selected)){formError("nothing");return false;}
+    current=selected;
+    renderDice();
+  },`<button type="button" id="unlinked-rolls">${t("noRollCharacter")}</button>`,"rollSelected");
+  const queryInput=$("#roll-crew-query"),select=$("#roll-crew-options"),status=$("#roll-crew-status");
+  const error=$("#form-error"),query=()=>normalizeCrewQuery(queryInput.value);
+  let timer,revision=0,renderedQuery="";
+  function showResults({rows,next},filter) {
+    const exact=filter?rows.filter(c=>normalizeCrewQuery(nameOf(c))===filter):[];
+    const selected=filter?(exact.length===1?exact[0].id:rows.length===1?rows[0].id:""):
+      (rows.find(c=>c.id===current?.id)?.id??(rows.length===1?rows[0].id:""));
+    select.innerHTML=`<option value="" disabled ${selected?"":"selected"}>${t(rows.length?"pickRollResult":"nothing")}</option>`+
+      rows.map(c=>option(c.id,`${nameOf(c)} · ${bi(classes[c.role].name)}`,selected)).join("");
+    select.disabled=!rows.length;
+    status.textContent=next?t("moreRollResults"):"";
+    status.hidden=!next;
+    renderedQuery=filter;
+  }
+  async function refresh(filter) {
+    const id=++revision;
+    const found=await readPage(null,filter,"");
+    if(id!==revision||!queryInput.isConnected||!modal.open||query()!==filter)return false;
+    showResults(found,filter);
+    return true;
+  }
+  showResults(initial,"");
+  queryInput.addEventListener("input",()=>{
+    clearTimeout(timer);
+    revision++;
+    error.hidden=true;
+    select.disabled=true;
+    renderedQuery=null;
+    status.textContent=t("loading");
+    status.hidden=false;
+    timer=setTimeout(()=>refresh(query()).catch(report),140);
   });
+  select.addEventListener("change",()=>{error.hidden=true;});
+  $("#unlinked-rolls").onclick=()=>{clearTimeout(timer);current=null;renderDice();modal.close();};
 }

@@ -12,6 +12,7 @@ on:
     paths:
       - ".github/workflows/desktop-release.yml"
       - "desktop/**"
+      - "packaging/install-paths.sh"
       - "Flight Ledger.html"
       - "VERSION"
 
@@ -21,8 +22,6 @@ concurrency:
 
 jobs:
   prepare-release:
-    outputs:
-      release_id: ${{ steps.release.outputs.id }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -48,7 +47,6 @@ jobs:
           done
 
       - name: Create the versioned release before packaging
-        id: release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -60,9 +58,6 @@ jobs:
               --title "Flight Ledger $version" \
               --notes "See the README for installation instructions and the [Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/CODE_SIGNING.md)."
           fi
-          id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .id)"
-          [[ "$id" =~ ^[0-9]+$ ]]
-          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   package:
     needs: prepare-release
@@ -112,17 +107,21 @@ jobs:
           npm install --no-audit --no-fund
           npm run tauri icon -- icon.png
 
-      - name: Build and attach Linux and macOS installers
+      - name: Build Linux and macOS installers
         if: runner.os != 'Windows'
-        uses: tauri-apps/tauri-action@v1
+        shell: bash
+        run: |
+          npm --prefix desktop run tauri build -- ${{ matrix.args }}
+          target="${{ matrix.args }}"
+          bash packaging/install-paths.sh "$RUNNER_OS" \
+            "desktop/src-tauri/target/${target#--target }/release/bundle" desktop-installers "$(cat VERSION)"
+
+      - name: Attach verified Linux and macOS installers
+        if: runner.os != 'Windows'
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          projectPath: desktop
-          tauriScript: npm run tauri
-          args: ${{ matrix.args }}
-          releaseId: ${{ needs.prepare-release.outputs.release_id }}
-          includeUpdaterJson: false
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "app-v$(cat VERSION)" desktop-installers/* --repo "$GITHUB_REPOSITORY"
       - name: Build and stage the Windows NSIS installer
         if: runner.os == 'Windows' && (github.event_name != 'workflow_dispatch' || inputs.windows)
         id: windows-package

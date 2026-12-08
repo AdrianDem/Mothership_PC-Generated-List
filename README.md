@@ -4,37 +4,37 @@ Flight Ledger — неофициальное приложение с откры�
 
 ## Настольное приложение
 
-Установщики публикуются в [GitHub Releases](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases). Для Windows x64 предусмотрен установщик `setup.exe`, для Linux x64 — `.deb` и `.AppImage`, для Mac с Intel или Apple Silicon — универсальный `.dmg`. Это отдельное окно приложения с системными диалогами сохранения. Аккаунт для запуска не требуется.
+Установщики публикуются в [GitHub Releases](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases). Установщик Windows x64 каждый раз предлагает папку `C:\LogovoChertil\Flight Ledger`. Папку можно изменить перед установкой. Пакеты Debian и Arch Linux устанавливают приложение в `/opt/LogovoChertil/Flight Ledger`, а универсальный пакет `.pkg` для macOS с Intel и Apple Silicon — в `/Applications/LogovoChertil/Flight Ledger.app`. Linux AppImage можно запускать из выбранной папки. Для запуска приложения аккаунт не требуется.
 
 Данные настольного приложения хранятся отдельно от браузера. Переносите старые листы через JSON, а карты — через код. Инструкции для сборки из исходников есть в [desktop/README.md](desktop/README.md).
 
-В обновлённой версии 1.0.5 откройте **Настройки → Проверить обновления**. Приложение запросит последний стабильный релиз и предложит файлы для вашей системы. Скачивание открывается в браузере, а установку вы запускаете сами. Для проверки нужен интернет. В версии 1.0.4 и первоначальной сборке 1.0.5 эта кнопка находится в «Базе знаний».
+В версии 1.0.6 откройте **Настройки → Проверить обновления**. Приложение запросит последний стабильный релиз и предложит файлы для вашей системы. Скачивание открывается в браузере, а установку вы запускаете сами. Для проверки нужен интернет. В версии 1.0.4 и первоначальной сборке 1.0.5 эта кнопка находится в «Базе знаний».
 
 Там же можно выбрать тёмную, светлую или системную тему. В настольном приложении можно указать папку для автосохранения копий листов. Каждый персонаж получает отдельный JSON-файл, который можно импортировать обратно в Flight Ledger. Рабочие данные хранятся на устройстве.
 
 ### Arch Linux x86_64
 
-Скачайте `flight-ledger-1.0.5-2-x86_64.pkg.tar.zst` со [страницы релиза](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.5) и установите его через pacman.
+Скачайте `flight-ledger-1.0.6-1-x86_64.pkg.tar.zst` со [страницы релиза](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.6) и установите его через pacman.
 
 ```sh
-sudo pacman -U ./flight-ledger-1.0.5-2-x86_64.pkg.tar.zst
+sudo pacman -U ./flight-ledger-1.0.6-1-x86_64.pkg.tar.zst
 ```
 
 После установки откройте Flight Ledger из меню приложений или выполните `flight-ledger`.
 
 ### Android
 
-Скачайте `flight-ledger-1.0.5-android.apk` из релиза 1.0.5. Приложение поддерживает Android 8.0 и новее и использует системный Android WebView. «База знаний» находится в главном меню и доступна офлайн на русском и английском.
+Скачайте `flight-ledger-1.0.6-android.apk` из релиза 1.0.6. Приложение поддерживает Android 8.0 и новее и использует системный Android WebView. «База знаний» находится в главном меню и доступна офлайн на русском и английском.
 
 ## Запуск в браузере
 
-1. [Скачайте Flight Ledger.html](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/download/app-v1.0.5/Flight-Ledger.html) через кнопку загрузки или сохраните файл по ссылке.
+1. [Скачайте Flight Ledger.html](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/download/app-v1.0.6/Flight-Ledger.html) через кнопку загрузки или сохраните файл по ссылке.
 2. Откройте скачанный HTML-файл в современном браузере.
 3. Выберите **RU / EN** и откройте нужный раздел.
 
 ## Исходный код
 
-[Скачать ZIP с исходниками](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/download/app-v1.0.5/flight-ledger-1.0.5-source.zip). Код интерфейса находится в [frontend/](frontend), настольная оболочка и настройки сборки Windows, Linux и macOS — в [desktop/](desktop), проект Android — в [android/](android), рецепт Arch Linux — в [PKGBUILD](packaging/arch/PKGBUILD).
+[Скачать ZIP с исходниками](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/download/app-v1.0.6/flight-ledger-1.0.6-source.zip). Код интерфейса находится в [frontend/](frontend), настольная оболочка и настройки сборки Windows, Linux и macOS — в [desktop/](desktop), проект Android — в [android/](android), рецепт Arch Linux — в [PKGBUILD](packaging/arch/PKGBUILD).
 
 Команда `node frontend/build.mjs` собирает автономный `Flight Ledger.html` из исходных файлов. Готовый HTML тоже содержит весь код браузерной версии.
 
@@ -72,37 +72,37 @@ Flight Ledger is an unofficial, open-source companion app for the Mothership 1e 
 
 ## Desktop app
 
-Installers are published on [GitHub Releases](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases). Use the `setup.exe` installer on Windows x64, a `.deb` or `.AppImage` on Linux x64, or the universal `.dmg` on an Intel or Apple Silicon Mac. The app opens in its own window and uses system save dialogs. You can run it without an account.
+Installers are published on [GitHub Releases](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases). The Windows x64 installer always suggests `C:\LogovoChertil\Flight Ledger`, and you can change the folder before installing. Debian and Arch Linux packages install to `/opt/LogovoChertil/Flight Ledger`. The universal macOS `.pkg` for Intel and Apple Silicon installs to `/Applications/LogovoChertil/Flight Ledger.app`. Run the Linux AppImage from any folder you choose. You can run the app without an account.
 
 The desktop app and browser edition have separate local storage. Transfer existing characters through JSON and maps through map codes. See [desktop/README.md](desktop/README.md) to build from source.
 
-In the rebuilt 1.0.5, open **Settings → Check for updates**. The app checks the latest stable release and offers files for your system. Downloads open in your browser and you start installation yourself. Checking requires an internet connection. In 1.0.4 and the original 1.0.5 build, the button is in the Knowledge Base.
+In version 1.0.6, open **Settings → Check for updates**. The app checks the latest stable release and offers files for your system. Downloads open in your browser and you start installation yourself. Checking requires an internet connection. In 1.0.4 and the original 1.0.5 build, the button is in the Knowledge Base.
 
 Settings also offers dark, light, and system themes. On desktop, choose a folder for automatic copies of your sheets. Each character has a separate JSON file that can be imported back into Flight Ledger. Working data stays on your device.
 
 ### Arch Linux x86_64
 
-Download `flight-ledger-1.0.5-2-x86_64.pkg.tar.zst` from the [release page](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.5) and install it with pacman.
+Download `flight-ledger-1.0.6-1-x86_64.pkg.tar.zst` from the [release page](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/tag/app-v1.0.6) and install it with pacman.
 
 ```sh
-sudo pacman -U ./flight-ledger-1.0.5-2-x86_64.pkg.tar.zst
+sudo pacman -U ./flight-ledger-1.0.6-1-x86_64.pkg.tar.zst
 ```
 
 Open Flight Ledger from the application menu or run `flight-ledger`.
 
 ### Android
 
-Download `flight-ledger-1.0.5-android.apk` from release 1.0.5. The app supports Android 8.0 and up and uses the system Android WebView. The main menu includes an offline Knowledge base in Russian and English.
+Download `flight-ledger-1.0.6-android.apk` from release 1.0.6. The app supports Android 8.0 and up and uses the system Android WebView. The main menu includes an offline Knowledge base in Russian and English.
 
 ## Browser edition
 
-1. [Download Flight Ledger.html](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/download/app-v1.0.5/Flight-Ledger.html) or save the linked file.
+1. [Download Flight Ledger.html](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/download/app-v1.0.6/Flight-Ledger.html) or save the linked file.
 2. Open the downloaded HTML file in a modern browser.
 3. Use **RU / EN** to choose your language, then open the section you need.
 
 ## Source code
 
-[Download the source ZIP](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/download/app-v1.0.5/flight-ledger-1.0.5-source.zip). The interface is in [frontend/](frontend), the desktop wrapper and the Windows, Linux, and macOS build files are in [desktop/](desktop), the Android project is in [android/](android), and the Arch Linux recipe is in [PKGBUILD](packaging/arch/PKGBUILD).
+[Download the source ZIP](https://github.com/AdrianDem/Mothership_PC-Generated-List/releases/download/app-v1.0.6/flight-ledger-1.0.6-source.zip). The interface is in [frontend/](frontend), the desktop wrapper and the Windows, Linux, and macOS build files are in [desktop/](desktop), the Android project is in [android/](android), and the Arch Linux recipe is in [PKGBUILD](packaging/arch/PKGBUILD).
 
 Run `node frontend/build.mjs` to assemble the standalone `Flight Ledger.html` from its source files. The generated HTML also contains all of the browser edition's code.
 

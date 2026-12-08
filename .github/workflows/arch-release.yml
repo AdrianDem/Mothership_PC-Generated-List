@@ -37,6 +37,8 @@ jobs:
               pacman -Qip "${packages[0]}"
               pacman -U --noconfirm "${packages[0]}"
               pacman -Q flight-ledger
+              test "$(readlink /usr/bin/flight-ledger)" = "../../opt/LogovoChertil/Flight Ledger/flight-ledger"
+              test -x "/opt/LogovoChertil/Flight Ledger/flight-ledger"
               desktop-file-validate /usr/share/applications/com.adriandem.flightledger.desktop
               ldd /usr/bin/flight-ledger | tee /tmp/flight-ledger-ldd
               ! grep -F "not found" /tmp/flight-ledger-ldd

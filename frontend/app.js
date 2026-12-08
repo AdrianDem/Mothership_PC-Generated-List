@@ -34,22 +34,22 @@ function nameField(value) {
   return `<div class="name-field">${input("name",value,"text","maxlength=120")}
     ${button("generateName","generateName")}</div>`;
 }
-function stressFields(c) {
-  return number("minStress",c.minStress,0,STRESS_LIMIT)+number("stressCurrent",c.stress,c.minStress,STRESS_LIMIT);
+function demographicFields(c) {
+  return input("age",c.age,"number",'min="0" max="999" step="1"')
+    +`<label>${t("gender")}<select name="gender">${option("","genderUnspecified",c.gender)}
+      ${Object.entries(characterGenders).map(([key,label])=>option(key,label,c.gender)).join("")}</select></label>`;
 }
-function connectStressFields() {
-  const minimum=modal.querySelector("[name=minStress]");
-  const currentStress=modal.querySelector("[name=stressCurrent]");
-  minimum.addEventListener("input",()=>{
-    if(!minimum.checkValidity()||minimum.value==="")return;
-    currentStress.min=minimum.value;
-    if(currentStress.value!==""&&Number(currentStress.value)<Number(minimum.value))
-      currentStress.value=minimum.value;
-  });
+function readDemographics(c,data) {
+  c.age=normalizeAge(data.get("age"));
+  c.gender=normalizeGender(data.get("gender"));
+}
+function stressFields(c,current=c.stress) {
+  return number("minStress",c.minStress,0,STRESS_LIMIT)
+    +input("stressCurrent",current,"number",`min="0" max="${STRESS_LIMIT}" step="1"`);
 }
 function readStressFields(record,data) {
   record.minStress=n(data.get("minStress"),0,STRESS_LIMIT);
-  record.stress=n(data.get("stressCurrent"),record.minStress,STRESS_LIMIT);
+  record.stress=n(data.get("stressCurrent"),0,STRESS_LIMIT);
 }
 function readCredits(data) {
   return n(String(data.get("credits")).replace(/,/g,""));
@@ -71,6 +71,7 @@ function formatCreditField(field) {
   field.setSelectionRange(index,index);
 }
 let draft=null;
+let readDraftPortrait;
 function setupCharacter(custom=false) {
   const role=classKeys[0], stat=attributes[0];
   const options=`<label>${t("role")}<select name="role" id="create-role">${classOptions(role)}</select></label>
@@ -86,14 +87,22 @@ function setupCharacter(custom=false) {
     $("#boost-label").hidden=custom||!classes[event.target.value].choice;
   });
 }
-function reviewCharacter(c,custom) {
+function reviewCharacter(c,custom,currentStress="") {
   const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
-    ${nameField(c.name)}<div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}
-    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${creditInput(c.credits)}${stressFields(c)}</div>
-    ${custom?"":`<p><strong>${t("skillsDefault")}</strong> · ${c.skills.map(key=>bi(skills[key].name)).join(", ")}</p>
-    <p><strong>${t("basicGear")}</strong> · ${c.gear.map(itemName).join(", ")}</p>`}`;
+    ${nameField(c.name)}<div class="grid">${demographicFields(c)}</div><div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}
+    ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${creditInput(c.credits)}${stressFields(c,currentStress)}</div>
+    <details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
+    <p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>${skillChecklist(c,true)}</details>
+    ${startingGearMarkup(c)}
+    <label class="portrait-toggle"><input type="checkbox" name="makePortrait" aria-controls="creation-portrait" ${c.appearance?"checked":""}>${t("portraitCreate")}</label>
+    <div id="creation-portrait" hidden></div>`;
   modalForm(t("setup"),formBody,async data=>{
+    try {Object.assign(c,readDraftPortrait());}
+    catch {formError("portraitError");return false;}
     c.name=String(data.get("name")).trim();
+    readDemographics(c,data);
+    c.skills=data.getAll("startingSkill");
+    assignStartingGear(c,c.gear,data);
     for(const key of attributes) c.stats[key]=n(data.get(key),0,999);
     c.maxHealth=n(data.get("maxHealth"),1,999); c.health=c.maxHealth;
     c.maxWounds=n(data.get("maxWounds"),0,999); c.credits=readCredits(data);
@@ -101,8 +110,14 @@ function reviewCharacter(c,custom) {
     if(!c.name) c.generatedName=generateName();
     await openNew(c);
   },custom?"":button("reroll","reroll","","",`data-role="${c.role}"`),"create");
-  connectStressFields();
-  for(const field of modal.querySelectorAll('input[type="number"], input[name="credits"]')) {
+  const form=modal.querySelector("form");
+  readDraftPortrait=connectCreationPortrait(form,c);
+  connectStartingGear(form.querySelector(".starting-gear"),c);
+  const skillsPanel=form.querySelector(".starting-skills");
+  skillsPanel.addEventListener("change",()=>{
+    skillsPanel.querySelector("[data-skill-count]").textContent=skillsPanel.querySelectorAll("input:checked").length;
+  });
+  for(const field of modal.querySelectorAll('input[type="number"][required], input[name="credits"]')) {
     field.addEventListener("focus",()=>{
       if(field.value!=="0")return;
       // An untouched zero still counts as zero when submitting from this field.
@@ -149,7 +164,7 @@ function changeCharacter(change,repaint=true) {
 function editDetails() {
   const c=current;
   modalForm(t("details"),`<div class="grid">${input("name",c.name||nameOf(c),"text","maxlength=120")}
-    ${input("pronouns",c.pronouns)}${input("player",c.player)}
+    ${input("pronouns",c.pronouns)}${input("player",c.player)}${demographicFields(c)}
     <label>${t("status")}<select name="status">${statuses.map(key=>option(key,key,c.status)).join("")}</select></label>
     ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}
     ${stressFields(c)}${number("score",c.score)}
@@ -162,6 +177,7 @@ function editDetails() {
           if(key!=="name"||value!==nameOf(c)) record[key]=str(value,120);
         }
         record.status=data.get("status");
+        readDemographics(record,data);
         record.maxHealth=n(data.get("maxHealth"),1,999);record.health=Math.min(record.health,record.maxHealth);
         record.maxWounds=n(data.get("maxWounds"),0,999);record.wounds=Math.min(record.wounds,record.maxWounds);
         readStressFields(record,data);
@@ -170,7 +186,6 @@ function editDetails() {
         for(const key of attributes)record.stats[key]=n(data.get(key),0,999);
       });
     },button("duplicate","duplicate")+button("remove","delete","","danger"));
-  connectStressFields();
 }
 function confirmCharacterDeletion(c) {
   modalForm(t("removeQuestion"),`<p><strong dir="auto">${esc(nameOf(c))}</strong></p>`,()=>{
@@ -239,7 +254,7 @@ function printCharacter() {
   const c=current;
   const line=(key,value)=>value!==""?`<p><b>${t(key)}</b> · ${esc(value)}</p>`:"";
   $("#print-sheet").innerHTML=`<h1>${esc(nameOf(c))}</h1><p>${bi(classes[c.role].name)} · ${t(c.status)} · Mothership 1e</p>
-  ${line("player",c.player)}${line("pronouns",c.pronouns)}<h2>${t("stats")} / ${t("saves")}</h2><div class="print-grid">
+  ${line("player",c.player)}${line("pronouns",c.pronouns)}${line("age",c.age??"")}${line("gender",characterGenderLabel(c))}<h2>${t("stats")} / ${t("saves")}</h2><div class="print-grid">
   ${attributes.map(key=>line(key,c.stats[key])).join("")}</div><h2>${t("numbers")}</h2><div class="print-grid">
   ${line("health",c.health+"/"+c.maxHealth)}${line("wounds",c.wounds+"/"+c.maxWounds)}${line("stress",c.stress+" / "+t("minStress")+" "+c.minStress)}
   ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
@@ -408,8 +423,8 @@ async function handleAction(event) {
   pending=true;
   try {
     switch(action) {
-      case "nav": mainView=value;if(value==="crew")crewPage=[null];render({top:true});break;
-      case "locale": language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
+      case "nav": setMobileMenu(false);mainView=value;if(value==="crew")crewPage=[null];render({top:true});break;
+      case "locale": setMobileMenu(false);language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
       case "checkUpdates": await checkUpdates();break;
       case "theme": selectTheme(value);break;
       case "editPalette": await editPalette();break;
@@ -438,12 +453,20 @@ async function handleAction(event) {
       }
       case "reroll": {
         const form=modal.querySelector("form");
-        if(!form.elements.minStress.reportValidity()||!form.elements.stressCurrent.reportValidity())break;
+        if(!form.elements.age.reportValidity()||!form.elements.minStress.reportValidity()||!form.elements.stressCurrent.reportValidity())break;
         const previous=new FormData(form);
+        let portrait;
+        try {portrait=readDraftPortrait();}
+        catch {formError("portraitError");break;}
+        const gear=draft.gear;
         draft=draftCharacter(el.dataset.role,pick(attributes.slice(0,4)));
         draft.name=String(previous.get("name"));
+        readDemographics(draft,previous);
+        draft.skills=previous.getAll("startingSkill");
+        assignStartingGear(draft,gear,previous);
+        Object.assign(draft,portrait);
         readStressFields(draft,previous);
-        reviewCharacter(draft,false);break;
+        reviewCharacter(draft,false,previous.get("stressCurrent"));break;
       }
       case "generateName": {
         const field=modal.querySelector("[name=name]");
@@ -479,7 +502,7 @@ async function handleAction(event) {
       case "count": {
         const [key,delta]=value.split(":");
         await changeCharacter(c=>{
-          const limits={health:[0,c.maxHealth],wounds:[0,c.maxWounds],stress:[c.minStress,STRESS_LIMIT]};
+          const limits={health:[0,c.maxHealth],wounds:[0,c.maxWounds],stress:[0,STRESS_LIMIT]};
           c[key]=n(c[key]+Number(delta),...(limits[key]||[0,999999999]));
         });
         document.querySelector('[data-action="count"][data-value="'+value+'"]')?.focus({preventScroll:true});break;
@@ -489,10 +512,11 @@ async function handleAction(event) {
         chooseFile("image/png,image/jpeg,image/gif,image/webp,image/avif",async file=>{
           let picture;
           try{picture=await imageData(file,192,true);}catch{notify("fileError");return;}
-          if(current?.id===id){await changeCharacter(c=>{c.portrait=picture;});notify("saved");}
+          if(current?.id===id){await changeCharacter(c=>{c.portrait=picture;delete c.appearance;});notify("saved");}
         });break;
       }
-      case "clearPortrait": await changeCharacter(c=>{c.portrait="";});modal.close();break;
+      case "editPortrait": editPortrait();break;
+      case "clearPortrait": await changeCharacter(c=>{c.portrait="";delete c.appearance;});modal.close();break;
       case "duplicate": {const c=structuredClone(current);c.id=uuid();c.name=nameOf(c)+" ("+t("copy")+")";await openNew(c);modal.close();break;}
       case "delete": confirmCharacterDeletion(current);break;
       case "deleteCrew": {
@@ -602,6 +626,17 @@ document.addEventListener("input",event=>{
 main.addEventListener("submit",async event=>{
   event.preventDefault();
   const form=event.target,data=new FormData(form);
+  if(form.id==="dice-pool-form"){
+    const groups=poolDice.map(sides=>({sides,count:Number(data.get("d"+sides))}));
+    const total=groups.reduce((sum,{count})=>sum+count,0);
+    const message=$("#dice-pool-error");
+    message.hidden=total>0&&total<=100;
+    if(!message.hidden){message.textContent=t(total?"tooManyDice":"emptyPool");return;}
+    const formulaForm=$("#dice-form");
+    formulaForm.elements.expression.value=groups.filter(({count})=>count>0).map(({sides,count})=>`${count}d${sides}`).join("+");
+    formulaForm.requestSubmit();
+    return;
+  }
   if(form.id==="dice-form"){
     diceMode=data.get("mode");diceForm=data.get("expression");
     const row=diceExpression(diceForm,diceMode);

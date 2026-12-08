@@ -1,7 +1,7 @@
 {
   "bundle": {
     "targets": [
-      "dmg"
+      "app"
     ],
     "macOS": {
       "minimumSystemVersion": "12.0",

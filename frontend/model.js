@@ -13,7 +13,15 @@ const two = () => die(10)+die(10);
 const clamp = (n,min,max) => Math.min(max,Math.max(min,n));
 const str = (v,max=40000) => typeof v === "string" ? v.slice(0,max) : "";
 const n = (value,min=0,max=999999999) => clamp(Math.floor(Number(value)||0),min,max);
+const stressFloor = character => Math.min(character.stress,character.minStress);
 const own = (obj,key) => typeof key === "string" && Object.hasOwn(obj,key);
+const characterGenders={female:"genderFemale",male:"genderMale",nonbinary:"genderNonbinary"};
+const normalizeGender=value=>own(characterGenders,value)?value:"";
+function normalizeAge(value) {
+  if(typeof value==="string")value=value.trim()?Number(value):null;
+  return Number.isInteger(value)&&value>=0&&value<=999?value:null;
+}
+const characterGenderLabel=character=>own(characterGenders,character.gender)?t(characterGenders[character.gender]):"";
 const classKeys = Object.keys(classes);
 const statuses = ["active","retired","dead"];
 const uuid = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,"0")).join("-");
@@ -58,8 +66,8 @@ function draftCharacter(role, boost, custom=false) {
     return [key,value];
   }));
   const health = custom ? 10 : 10+die(10);
-  return {id:uuid(),updated:Date.now(),name:"",generatedName:"",portrait:"",role,status:"active",stats,health,maxHealth:health,
-    wounds:0,maxWounds:cls.wounds,stress:2,minStress:2,armor:custom ? 0 : items[cls.gear[0]][5],credits:custom ? 0 : two()*10,score:0,
+  return {id:uuid(),updated:Date.now(),name:"",generatedName:"",portrait:"",age:null,gender:"",role,status:"active",stats,health,maxHealth:health,
+    wounds:0,maxWounds:cls.wounds,stress:0,minStress:2,armor:custom ? 0 : items[cls.gear[0]][5],credits:custom ? 0 : two()*10,score:0,
     pronouns:"",player:"",notes:"",conditions:"",training:"",trinket:"",patch:"",trinketPair:custom?"":pick(signature.trinket),
     patchPair:custom?"":pick(signature.patch),skills:custom ? [] : startingSkills(role),
     gear:custom ? [] : cls.gear.map(key => newItem(key,key==="stim"?5:key==="patchkit"?3:1)),history:[]};
@@ -71,14 +79,18 @@ function normalize(v) {
   if(v.controller==="gm")c.controller="gm";
   for (const key of ["name","player","pronouns","generatedName","trinket","patch","trinketPair","patchPair"]) c[key]=str(v[key],240);
   for (const key of ["notes","conditions","training"]) c[key]=str(v[key]);
+  c.age=normalizeAge(v.age);
+  c.gender=normalizeGender(v.gender);
   c.portrait = /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(v.portrait||"") ? str(v.portrait,250000) : "";
+  const appearance=c.portrait&&normalizeAppearance(v.appearance);
+  if(appearance)c.appearance=appearance;
   c.stats=Object.fromEntries(attributes.map(key=>[key,n(v.stats[key],0,999)]));
   c.maxHealth=n(v.maxHealth,1,999);
   c.health=n(v.health,0,c.maxHealth);
   c.maxWounds=n(v.maxWounds,0,999);
   c.wounds=n(v.wounds,0,c.maxWounds);
   c.minStress=n(v.minStress??2,0,STRESS_LIMIT);
-  c.stress=n(v.stress,c.minStress,STRESS_LIMIT);
+  c.stress=n(v.stress??c.minStress,0,STRESS_LIMIT);
   for (const key of ["armor","credits","score"]) c[key]=n(v[key]);
   c.skills=Array.isArray(v.skills) ? [...new Set(v.skills.filter(key=>own(skills,key)))] : [];
   c.gear=Array.isArray(v.gear) ? v.gear.filter(item=>item&&typeof item==="object").map(item=>({
@@ -87,10 +99,14 @@ function normalize(v) {
   })) : [];
   c.history=Array.isArray(v.history) ? v.history.slice(0,40).filter(row=>row&&typeof row==="object").map(row=>({
     label:str(row.label,200), mode:str(row.mode,24), result:str(row.result,64), detail:str(row.detail,2000), target:Number.isFinite(row.target)?row.target:null,
-    outcome:str(row.outcome,32),terms:Array.isArray(row.terms)?row.terms.slice(0,2).map(value=>n(value,1,20)):[]
+    outcome:str(row.outcome,32),terms:Array.isArray(row.terms)?row.terms.slice(0,2).map(value=>n(value,1,20)):[],
+    rolledAt:validRollTime(row.rolledAt)?row.rolledAt:null,
+    skill:row.skill===""||own(skills,row.skill)?row.skill:null
   })) : [];
   return c;
 }
+
+const validRollTime=value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000;
 
 const db = new Promise((resolve,reject) => {
   try {
@@ -138,7 +154,9 @@ function characterBackup(records) {
 
 const pageSize=24;
 const visibleCrewMember=character=>character.controller!=="gm"||appMode==="gm";
+const normalizeCrewQuery=value=>value.normalize("NFKC").toLowerCase().replace(/ё/g,"е").trim().replace(/\s+/gu," ");
 async function readPage(start, search, status) {
+  const terms=normalizeCrewQuery(search).split(" ").filter(Boolean);
   const base=await db;
   return new Promise((resolve,reject)=>{
     const range=start ? IDBKeyRange.upperBound(start,true) : null;
@@ -149,8 +167,8 @@ async function readPage(start, search, status) {
       const cursor=req.result;
       if (!cursor) { resolve({rows,next:null}); return; }
       const c=cursor.value;
-      const haystack=(c.name+" "+c.generatedName+" "+classes[c.role].name).toLowerCase();
-      if (visibleCrewMember(c)&&(!status||status===c.status)&&haystack.includes(search)) {
+      const haystack=terms.length?normalizeCrewQuery(`${c.name} ${c.generatedName} ${classes[c.role].name}`):"";
+      if (visibleCrewMember(c)&&(!status||status===c.status)&&terms.every(term=>haystack.includes(term))) {
         if (rows.length===pageSize) { resolve({rows,next:[rows.at(-1).updated,rows.at(-1).id]}); return; }
         rows.push(c);
       }
@@ -170,18 +188,31 @@ async function readBackup() {
 
 function diceExpression(raw, mode) {
   const form=raw.trim().toLowerCase().replace(/\s/g,"").replace(/к/g,"d");
-  const match=/^(\d{0,3})d(\d{1,4})([+-]\d{1,5})?$/.exec(form);
+  if(form.length>120)return null;
+  const match=/^((?:\d{0,3}d\d{1,4}\+)*\d{0,3}d\d{1,4})([+-]\d{1,5})?$/.exec(form);
   if (!match) return null;
-  const count=Number(match[1]||1),sides=Number(match[2]),offset=Number(match[3]||0);
-  if (count<1||count>100||sides<2||sides>1000) return null;
+  const groups=match[1].split("+").map(part=>{
+    const [count,sides]=part.split("d");
+    return {count:Number(count||1),sides:Number(sides)};
+  });
+  const offset=Number(match[2]||0);
+  if(groups.some(({count,sides})=>count<1||sides<2||sides>1000)||
+     groups.reduce((sum,{count})=>sum+count,0)>100)return null;
   const roll=()=>{
-    const faces=Array.from({length:count},()=>sides===100?d100():die(sides));
-    return {faces,total:faces.reduce((sum,value)=>sum+value,offset)};
+    let total=offset;
+    const details=groups.map(({count,sides})=>{
+      const faces=Array.from({length:count},()=>sides===100?d100():die(sides));
+      total+=faces.reduce((sum,value)=>sum+value,0);
+      const values=faces.join(" + ");
+      return groups.length===1?values:`${count}d${sides} (${values})`;
+    });
+    const modifier=offset?` ${offset>0?"+":"−"} ${Math.abs(offset)}`:"";
+    return {total,detail:details.join(" + ")+modifier+" = "+total};
   };
   const sets=mode==="normal"?[roll()]:[roll(),roll()];
   const ranked=sets.map(set=>set.total);
   const best=sets[mode==="disadvantage" ? ranked.indexOf(Math.min(...ranked)) : ranked.indexOf(Math.max(...ranked))];
-  return {label:form,mode,result:String(best.total),detail:sets.map(set=>set.faces.join(" + ")+(offset?" "+(offset>0?"+":"−")+" "+Math.abs(offset):"")+" = "+set.total).join(" / "),target:null};
+  return {label:form,mode,result:String(best.total),detail:sets.map(set=>set.detail).join(" / "),target:null};
 }
 
 const checkRank=(value,target)=>{

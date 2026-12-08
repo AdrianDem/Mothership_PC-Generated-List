@@ -17,6 +17,8 @@ Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), No
 
 ## Arch Linux package
 
+For local Linux and macOS release packaging, run `bash packaging/install-paths.sh <Linux|macOS> <bundle-directory> <output-directory> "$(cat VERSION)"` from the repository root after Tauri builds the bundles. GitHub Actions uses this step to set the Debian and macOS installation locations. The Windows NSIS template reads the default directory from [install-location.nsh](src-tauri/windows/install-location.nsh).
+
 The [PKGBUILD](../packaging/arch/PKGBUILD) compiles the desktop app from the versioned release tag in an Arch Linux environment. On Arch Linux x86_64 with `base-devel` installed, run the following from the repository root as a regular user.
 
 ```sh

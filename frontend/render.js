@@ -4,7 +4,11 @@ Object.assign(words,{
   record:"Записать в журнал|Record to journal", updateDice:"Применить к персонажу|Apply to character", copy:"Копия|Copy", savedHere:"Хранится на устройстве|Stored on this device",
   fileLoading:"Обработка файла…|Processing file…", basicGear:"Стартовый комплект|Starter inventory", noConditions:"Состояний нет|No conditions", equipmentRules:"Список предметов в вики (RU)|Equipment list on the wiki (RU)",
   noGearFound:"Предметы не найдены|No matching items", itemSearch:"Поиск предметов|Search equipment", display:"Оформление|Appearance",
-  armorHelp:"Максимумы меняются в настройках листа.|Edit maximum values in character details."
+  armorHelp:"Максимумы меняются в настройках листа.|Edit maximum values in character details.",
+  mobileMenu:"Меню|Menu", closeMobileMenu:"Закрыть меню|Close menu",
+  introDesktop:"Создавайте персонажей Mothership 1e и ведите их между игровыми сессиями. Данные хранятся на компьютере.|Create Mothership 1e characters and track them between sessions. Data is stored on this computer.",
+  age:"Возраст|Age", gender:"Пол|Gender", genderUnspecified:"Не указан|Unspecified",
+  genderFemale:"Женский|Female", genderMale:"Мужской|Male", genderNonbinary:"Небинарный|Nonbinary"
 });
 const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const button=(key,action,value="",style="",attrs="")=>`<button type="button" class="${style}" data-action="${action}" data-value="${esc(value)}" ${attrs}>${esc(t(key))}</button>`;
@@ -20,10 +24,41 @@ const textarea=(key,value)=>`<label>${t(key)}<textarea name="${key}" maxlength="
 const panel=(key,body)=>`<section class="panel"><h2>${t(key)}</h2>${body}</section>`;
 const modes=["normal","advantage","disadvantage"];
 const modeOptions=mode=>modes.map(key=>option(key,key,mode)).join("");
+const poolDice=[4,5,6,8,10,12,20,100];
 const classOptions=key=>bilingualOptions(Object.entries(classes).map(([id,value])=>[id,value.name]),key);
 let mainView="home", tab="sheet", current=null, crewPage=[null], nextPage=null, search="", statusFilter="";
 let listRequest=0, searchTimer, noticeTimer, catalogQuery="", freeRolls=[], diceMode="normal", diceForm="1d100";
 const main=$("#main"), modal=$("#dialog");
+const mobileWidth=matchMedia("(max-width:760px)");
+const menuToggle=$("#mobile-menu-toggle"),menuClose=$("#mobile-menu-close"),menuScrim=$("#mobile-menu-scrim");
+const sideControls=$("#side-controls");
+function setMobileMenu(open) {
+  const root=document.documentElement;
+  const wasOpen=root.classList.contains("mobile-nav-open");
+  open=open&&mobileWidth.matches;
+  if(open===wasOpen)return;
+  root.classList.toggle("mobile-nav-open",open);
+  main.inert=open;
+  menuToggle.inert=open;
+  menuToggle.setAttribute("aria-expanded",String(open));
+  if(open){
+    sideControls.setAttribute("role","dialog");
+    sideControls.setAttribute("aria-modal","true");
+    menuClose.focus();
+  }else{
+    sideControls.removeAttribute("role");
+    sideControls.removeAttribute("aria-modal");
+    if(mobileWidth.matches)menuToggle.focus({preventScroll:true});
+  }
+}
+menuToggle.onclick=()=>setMobileMenu(true);
+menuClose.onclick=menuScrim.onclick=()=>setMobileMenu(false);
+mobileWidth.addEventListener("change",()=>setMobileMenu(false));
+document.addEventListener("keydown",event=>{
+  if(event.key!=="Escape"||!document.documentElement.classList.contains("mobile-nav-open"))return;
+  event.preventDefault();
+  setMobileMenu(false);
+});
 function notify(key, extra="") {
   const box=$("#notice");
   box.textContent=t(key)+(extra?" "+extra:"");
@@ -36,6 +71,10 @@ function report(error) { console.error(error); notify("storageError"); }
 function render({top=false}={}) {
   document.documentElement.lang=language;
   applyTheme();
+  $("#mobile-menu-label").textContent=t("mobileMenu");
+  menuClose.textContent=t("closeMobileMenu");
+  menuScrim.setAttribute("aria-label",t("closeMobileMenu"));
+  sideControls.setAttribute("aria-label",t("mobileMenu"));
   $("#nav").setAttribute("aria-label",language==="ru"?"Разделы":"Sections");
   $("#nav").innerHTML=["home","crew","dice","maps","reference","knowledge",...(appMode==="gm"?["gm"]:[]),"settings"].map(key=>button(key,"nav",key,"",
     (mainView===key||(key==="crew"&&mainView==="profile"))?'aria-current="page"':"")).join("");
@@ -53,7 +92,7 @@ function render({top=false}={}) {
 }
 
 function renderCrew() {
-  main.innerHTML=`<section class="hero orbit"><span class="eyebrow">${t("offline")}</span><h1>${t("crew")}</h1><p>${t("intro")}</p>
+  main.innerHTML=`<section class="hero orbit"><span class="eyebrow">${t("offline")}</span><h1>${t("crew")}</h1><p>${t(folderSupported?"introDesktop":"intro")}</p>
     <div class="actions">${button("guided","new","","primary")}${button("manual","custom")}${button("random","quick")}</div></section>
     <section class="panel"><div class="toolbar"><input id="crew-search" type="search" aria-label="${t("search")}" placeholder="${t("search")}" value="${esc(search)}">
     <select id="crew-filter" aria-label="${t("status")}">${option("","all",statusFilter)}${statuses.map(key=>option(key,key,statusFilter)).join("")}</select></div>
@@ -97,10 +136,11 @@ function counter(c,key,suffix="") {
 
 function renderProfile() {
   const c=current;
+  const identity=[Number.isInteger(c.age)?`${t("age")} · ${c.age}`:"",characterGenderLabel(c),c.pronouns].filter(Boolean).join(" · ");
   main.innerHTML=`<div class="title-line">${button("← "+t("back"),"nav","crew")}<span class="eyebrow">${t("savedHere")}</span></div>
     <section class="hero"><div class="profile-head actions">${avatar(c,true)}
-    <div><p class="eyebrow">${bi(classes[c.role].name)} · ${t(c.status)}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</p><h1>${esc(nameOf(c))}</h1>${c.pronouns?`<p>${esc(c.pronouns)}</p>`:""}</div></div>
-    <div class="actions">${button("edit","edit")}${button("export","export")}${button("downloadPdf","pdf","","primary")}${button("print","print")}${button("portrait","portrait")}</div></section>
+  <div><p class="eyebrow">${bi(classes[c.role].name)} · ${t(c.status)}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</p><h1>${esc(nameOf(c))}</h1>${identity?`<p>${esc(identity)}</p>`:""}</div></div>
+  <div class="actions">${button("edit","edit")}${button("export","export")}${button("downloadPdf","pdf","","primary")}${button("print","print")}${button("portraitCreate","editPortrait")}${button("portrait","portrait")}</div></section>
     <div class="tabs" aria-label="${t("sheet")}">${["sheet","gear","skills","journal"].map(key=>button(key,"tab",key,"",`aria-pressed="${key===tab}"`)).join("")}</div>`;
   if(tab==="sheet") renderSheet(c);
   if(tab==="gear") renderGear(c);
@@ -140,10 +180,11 @@ function renderCatalog() {
     <div class="actions">${button("acquire","acquire",key)}${price===null?"":button("buy","buy",key)}</div></div><p>${bi(description)}</p></article>`;
   }).join("")||`<p>${t("noGearFound")}</p>`;
 }
-function skillChecklist(c) {
+function skillChecklist(c,draft=false) {
   return skillGroups.map((group,tier)=>panel(["trained","expert","master"][tier],`<div class="grid">${group.map(pair=>{
     const key=pair.split("|")[0];
-    return `<label class="check"><input type="checkbox" data-skill="${esc(key)}" ${c.skills.includes(key)?"checked":""}>
+    const field=draft?`name="startingSkill" value="${esc(key)}"`:`data-skill="${esc(key)}"`;
+    return `<label class="check"><input type="checkbox" ${field} ${c.skills.includes(key)?"checked":""}>
       <span>${bi(skills[key].name)} +${skills[key].bonus}</span></label>`;
   }).join("")}</div>`)).join("");
 }
@@ -151,8 +192,19 @@ function renderSkills(c) {
   main.insertAdjacentHTML("beforeend",`<p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>`+skillChecklist(c));
 }
 function history(rows) {
-  return `<div class="list">${rows.map(row=>`<article><div class="title-line"><strong>${esc(t(row.label))} · ${esc(row.result)}</strong>
-    <small>${esc(t(row.outcome||row.mode))}</small></div><small>${esc(row.detail)}</small>${rollDescription(row)?`<p>${esc(rollDescription(row))}</p>`:""}</article>`).join("")||`<p class="muted">${t("noRolls")}</p>`}</div>`;
+  const dateTime=new Intl.DateTimeFormat(language,{dateStyle:"short",timeStyle:"medium"});
+  return `<div class="list">${rows.map(row=>{
+    const date=validRollTime(row.rolledAt)?new Date(row.rolledAt):null;
+    const skill=own(skills,row.skill)?`${bi(skills[row.skill].name)} +${skills[row.skill].bonus}`:row.skill===""?t("noSkill"):"";
+    const mode=modes.includes(row.mode)?t(row.mode):"";
+    const metadata=`${date?`<time datetime="${date.toISOString()}">${esc(dateTime.format(date))}</time>`:""}
+      ${mode?`<span>${esc(mode)}</span>`:""}${skill?`<span>${esc(skill)}</span>`:""}`;
+    const description=rollDescription(row);
+    return `<article><div class="title-line"><strong>${esc(t(row.label))} · ${esc(row.result)}</strong>
+      ${row.outcome?`<small>${esc(t(row.outcome))}</small>`:""}</div>
+      ${date||mode||skill?`<small class="roll-history-meta">${metadata}</small>`:""}
+      ${row.detail?`<small>${esc(row.detail)}</small>`:""}${description?`<p>${esc(description)}</p>`:""}</article>`;
+  }).join("")||`<p class="muted">${t("noRolls")}</p>`}</div>`;
 }
 function renderJournal(c) {
   main.insertAdjacentHTML("beforeend",`<form id="journal-form" class="panel"><h2>${t("notes")}</h2>
@@ -164,11 +216,18 @@ function renderDice() {
   const rows=current?.history||freeRolls;
   main.innerHTML=`<section class="hero"><h1>${t("dice")}</h1>
     <div class="actions"><strong>${current?esc(nameOf(current)):t("noRollCharacter")}</strong>${button("chooseRollCharacter","rollCharacter")}</div></section>
-    ${panel("rollTypes",rollMenu())}<form class="panel" id="dice-form"><div class="grid">${input("expression",diceForm,"text","required maxlength=40")}
+    ${panel("rollTypes",rollMenu())}<section class="panel"><form id="dice-form"><div class="grid">${input("expression",diceForm,"text","required maxlength=120")}
     <label>${t("modifier")}<select name="mode">${modeOptions(diceMode)}</select></label></div>
     <div class="actions">${["1d5","1d10","1d20","1d100","2d10","6d10"].map(value=>button(value,"preset",value)).join("")}
     <button class="primary">${t("roll")}</button></div>
-    <div id="dice-result" aria-live="polite">${rows.length?resultBox(rows[0]):""}</div></form><div id="free-history">${panel("history",history(rows))}</div>`;
+    <div id="dice-result" aria-live="polite">${rows.length?resultBox(rows[0]):""}</div></form>
+    <details class="dice-pool"><summary><strong>${t("dicePool")}</strong></summary>
+      <form id="dice-pool-form">
+        <div class="dice-pool-fields">${poolDice.map(sides=>number("d"+sides,0,0,100)).join("")}</div>
+        <div class="actions"><button type="submit" class="primary">${t("throwPool")}</button></div>
+        <div id="dice-pool-error" class="muted" role="status" hidden></div>
+      </form>
+    </details></section><div id="free-history">${panel("history",history(rows))}</div>`;
 }
 function resultBox(row) {
   const panic=row.label==="panic";

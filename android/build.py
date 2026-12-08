@@ -41,6 +41,13 @@ def build(args):
     major, minor, patch = (int(value) for value in version.split("."))
     minimum_code = major * 1_000_000 + minor * 1_000 + patch
     code = int((ANDROID / "VERSION_CODE").read_text(encoding="utf-8").strip())
+    frontend_check = ["--check"]
+    if args.beta:
+        if not re.fullmatch(re.escape(version) + r"\.[1-9][0-9]*", args.beta):
+            raise SystemExit("--beta must be VERSION followed by a positive build number.")
+        version = args.beta
+        code -= 1  # Reserve VERSION_CODE for the public APK, which must replace the beta.
+        frontend_check.extend(["--beta", version])
     if minor > 999 or patch > 999 or not max(1, minimum_code) <= code <= 2_100_000_000:
         raise SystemExit("Version components exceed the Android versionCode limits.")
 
@@ -59,7 +66,7 @@ def build(args):
 
     result = ANDROID / "build" / f"flight-ledger-{version}-android.apk"
     result.parent.mkdir(parents=True, exist_ok=True)
-    run("node", ROOT / "frontend" / "build.mjs", "--check")
+    run("node", ROOT / "frontend" / "build.mjs", *frontend_check)
     run("node", ROOT / "desktop" / "prepare.mjs", "--android")
     with tempfile.TemporaryDirectory(prefix="apk-", dir=result.parent) as temp:
         stage = Path(temp)
@@ -100,4 +107,5 @@ if __name__ == "__main__":
     parser.add_argument("--keystore", type=Path, required=True)
     parser.add_argument("--alias", default="flight-ledger")
     parser.add_argument("--build-tools", default="36.0.0")
+    parser.add_argument("--beta")
     build(parser.parse_args())

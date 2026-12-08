@@ -3,6 +3,11 @@
     "targets": [
       "nsis"
     ],
-    "publisher": "LogovoChertil by Adrian_Demoner"
+    "publisher": "LogovoChertil by Adrian_Demoner",
+    "windows": {
+      "nsis": {
+        "template": "windows/tauri-installer.nsi"
+      }
+    }
   }
 }

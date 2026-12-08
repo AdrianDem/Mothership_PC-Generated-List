@@ -1,7 +1,8 @@
 function characterPdfSections(c) {
   const values=(rows)=>rows.filter(([,value])=>value!==""&&value!==undefined).map(([key,value])=>t(key)+" · "+value);
   return [
-    {title:t("details"),lines:values([["player",c.player],["pronouns",c.pronouns],["score",c.score]])},
+    {title:t("details"),lines:values([["player",c.player],["pronouns",c.pronouns],["age",c.age??""],
+      ["gender",characterGenderLabel(c)],["score",c.score]])},
     {title:t("stats"),grid:values(attributes.slice(0,4).map(key=>[key,c.stats[key]]))},
     {title:t("saves"),grid:values(attributes.slice(4).map(key=>[key,c.stats[key]]))},
     {title:t("numbers"),grid:values([["health",c.health+"/"+c.maxHealth],["wounds",c.wounds+"/"+c.maxWounds],

@@ -13,15 +13,15 @@ const releasePage=`https://github.com/${releaseRepository}/releases`;
 const latestReleaseApi=`https://api.github.com/repos/${releaseRepository}/releases/latest`;
 
 function isNewerVersion(candidate,installed) {
-  const currentParts=installed.split(".").map(Number);
+  const currentParts=installed.split(".").slice(0,3).map(Number);
   const newParts=candidate.split(".").map(Number);
   const different=newParts.findIndex((part,index)=>part!==currentParts[index]);
-  return different!==-1&&newParts[different]>currentParts[different];
+  return different===-1 ? installed.split(".").length===4 : newParts[different]>currentParts[different];
 }
 
 function releaseInstallers(assets,version,platform) {
   const windows=`flight-ledger_${version}_x64-setup.exe`;
-  const macos=`flight-ledger_${version}_universal.dmg`;
+  const macos=`flight-ledger_${version}_universal`;
   const linux=`flight-ledger_${version}_amd64`;
   const android=`flight-ledger-${version}-android.apk`;
   const arch=new RegExp(`^flight-ledger-${version.replaceAll(".","\\.")}-\\d+(?:\\.\\d+)?-x86_64\\.pkg\\.tar\\.zst$`);
@@ -30,7 +30,7 @@ function releaseInstallers(assets,version,platform) {
     const name=asset.name.toLowerCase().replace(/^flight[._ -]ledger/,"flight-ledger");
     if(/android/i.test(platform))return name===android;
     if(/windows/i.test(platform))return name===windows;
-    if(/macintosh|mac os/i.test(platform))return name===macos;
+    if(/macintosh|mac os/i.test(platform))return name===`${macos}.pkg`||name===`${macos}.dmg`;
     if(/linux/i.test(platform))return name===`${linux}.deb`||name===`${linux}.appimage`||arch.test(name);
     return false;
   });

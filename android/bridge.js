@@ -38,6 +38,7 @@ async function nativeInvoke(command,args) {
 }
 window.flightLedgerBack=()=>{
   if(modal.open){modal.close();return true;}
+  if(document.documentElement.classList.contains("mobile-nav-open")){setMobileMenu(false);return true;}
   if(mainView==="profile"){tab="sheet";mainView="crew";render({top:true});return true;}
   if(mainView!=="crew"){mainView="crew";render({top:true});return true;}
   return false;

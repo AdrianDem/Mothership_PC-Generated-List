@@ -9,7 +9,7 @@ const read = async url => (await readFile(url, "utf8"))
 const modules = [
   "data.js", "model.js", "render.js", "map.js",
   "rolls.js", "pdf-font.js", "pdf.js", "knowledge.js", "updates.js", "wallpaper.js", "wallpaper-colors.js", "theme.js", "settings.js",
-  "gm-tables.js", "gm.js", "terrain.js", "gm-tools.js", "app.js"
+  "gm-tables.js", "gm.js", "terrain.js", "gm-tools.js", "portrait-photo.js", "portrait.js", "creation-gear.js", "app.js"
 ];
 const [shell, styles, license, versionText, ...parts] = await Promise.all([
   read(new URL("shell.html", import.meta.url)),
@@ -20,11 +20,20 @@ const [shell, styles, license, versionText, ...parts] = await Promise.all([
 ]);
 const version = versionText.trim();
 if (!/^\d+\.\d+\.\d+$/u.test(version)) throw new Error("VERSION must use major.minor.patch");
+const betaOption = process.argv.indexOf("--beta");
+const buildVersion = betaOption === -1 ? version : process.argv[betaOption + 1];
+if (betaOption !== -1 && (!/^\d+\.\d+\.\d+\.[1-9]\d*$/u.test(buildVersion ?? "") ||
+    !buildVersion.startsWith(version + "."))) {
+  throw new Error("--beta must be VERSION followed by a positive build number");
+}
+const atlas = await Promise.all(["portrait-crew.webp", "portrait-shaved.webp", "portrait-men.webp", "portrait-women.webp"].map(async filename =>
+  "data:image/webp;base64," + (await readFile(new URL(filename, import.meta.url))).toString("base64")));
+const scripts = parts.join("\n\n").replace("/*__PORTRAIT_ATLAS__*/[]", () => JSON.stringify(atlas));
 const html = shell
-  .replaceAll("/*__VERSION__*/", version)
+  .replaceAll("/*__VERSION__*/", buildVersion)
   .replace("<!doctype html>", () => "<!doctype html>\n<!--\n" + license.trimEnd() + "\n\n\n-->")
   .replace("</style>", () => styles + "</style>")
-  .replace("/*__SCRIPTS__*/", () => parts.join("\n\n"))
+  .replace("/*__SCRIPTS__*/", () => scripts)
   .replace(/\n/g, "\r\n");
 
 const hash = createHash("sha256").update(html).digest("hex");
