@@ -24,6 +24,8 @@ import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,6 +37,7 @@ public final class MainActivity extends Activity {
     private static final String HOME = ORIGIN + "/index.html";
     private static final String RELEASE_PATH = "/AdrianDem/Mothership_PC-Generated-List/releases";
     private static final String RELEASE_API = "https://api.github.com/repos" + RELEASE_PATH + "/latest";
+    private static final String LATEST_RELEASE = "https://github.com" + RELEASE_PATH + "/latest";
     private static final int OPEN_FILE = 1;
     private static final int SAVE_FILE = 2;
 
@@ -182,6 +185,9 @@ public final class MainActivity extends Activity {
                 case "open_reference":
                     openReference(args.getString("url"));
                     break;
+                case "stable_release_location":
+                    findStableRelease(port, id);
+                    return;
                 default:
                     throw new IllegalArgumentException("Unknown native command");
             }
@@ -189,6 +195,30 @@ public final class MainActivity extends Activity {
         } catch (JSONException | RuntimeException error) {
             reply(port, id, false, "Native command failed");
         }
+    }
+
+    private void findStableRelease(WebMessagePort port, int id) {
+        io.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(LATEST_RELEASE).openConnection();
+                connection.setRequestMethod("HEAD");
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(4000);
+                connection.setReadTimeout(4000);
+                connection.setRequestProperty("User-Agent", "Flight Ledger");
+                int status = connection.getResponseCode();
+                String location = connection.getHeaderField("Location");
+                if (status < 300 || status >= 400 || location == null) {
+                    throw new IOException("Missing stable release redirect");
+                }
+                runOnUiThread(() -> reply(port, id, location, null));
+            } catch (IOException error) {
+                runOnUiThread(() -> reply(port, id, false, "Cannot check stable release"));
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        });
     }
 
     private void chooseExport(WebMessagePort port, int id, JSONObject args) throws JSONException {
@@ -221,7 +251,7 @@ public final class MainActivity extends Activity {
         String host = uri.getHost();
         String path = uri.getEncodedPath();
         boolean githubRelease = "github.com".equals(host) && path != null &&
-            path.matches(RELEASE_PATH + "(/download/app-v[0-9]+\\.[0-9]+\\.[0-9]+/(?:[a-zA-Z0-9._-]|%20)+)?");
+            path.matches(RELEASE_PATH + "(/download/app-v[0-9]+\\.[0-9]+\\.[0-9]+/(?:[a-zA-Z0-9._-]|%20)+|/tag/app-v[0-9]{1,8}\\.[0-9]{1,8}\\.[0-9]{1,8})?");
         if (!"https".equals(uri.getScheme()) || uri.getPort() != -1 || uri.getUserInfo() != null ||
             (!githubRelease && !"www.tuesdayknightgames.com".equals(host) && !"www.mothershiprpg.ru".equals(host))) {
             throw new IllegalArgumentException("Unsupported reference");
@@ -259,7 +289,7 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private static void reply(WebMessagePort port, int id, boolean result, String failure) {
+    private static void reply(WebMessagePort port, int id, Object result, String failure) {
         try {
             JSONObject response = new JSONObject().put("id", id).put("result", result);
             if (failure != null) response.put("error", failure);

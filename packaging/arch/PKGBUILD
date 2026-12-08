@@ -6,7 +6,7 @@ pkgdesc='Offline character sheets, dice, and maps for Mothership 1e'
 arch=('x86_64')
 url='https://github.com/AdrianDem/Mothership_PC-Generated-List'
 license=('MIT')
-depends=('glibc' 'gtk3' 'webkit2gtk-4.1' 'hicolor-icon-theme' 'xdg-utils')
+depends=('glibc' 'openssl' 'gtk3' 'webkit2gtk-4.1' 'hicolor-icon-theme' 'xdg-utils')
 makedepends=('git' 'rust' 'nodejs' 'npm')
 options=('!debug')
 source=("$pkgname::git+$url.git#tag=app-v$pkgver")

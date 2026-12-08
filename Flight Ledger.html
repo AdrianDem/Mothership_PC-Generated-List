@@ -24,7 +24,7 @@ SOFTWARE.
 
 
 -->
-<html lang="ru" data-version="1.0.6.1">
+<html lang="ru" data-version="1.0.6.2">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -274,7 +274,7 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 <div id="theme-wallpaper" aria-hidden="true" hidden></div>
 <div class="shell">
 <aside class="side">
-  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.6.1</small></div></div>
+  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.6.2</small></div></div>
   <button type="button" class="mobile-menu-toggle" id="mobile-menu-toggle" aria-controls="side-controls" aria-expanded="false"><span aria-hidden="true">☰</span><span id="mobile-menu-label"></span></button>
   <button type="button" class="mobile-menu-scrim" id="mobile-menu-scrim" tabindex="-1"></button>
   <div class="side-controls" id="side-controls">
@@ -1772,18 +1772,20 @@ Object.assign(words,{
   updateMissing:"Установщик для вашей системы пока недоступен. Проверьте файлы на странице релиза.|An installer for your system is currently unavailable. Check the release page for files.",
   updateError:"Не удалось проверить обновления. Попробуйте позже или откройте GitHub Releases.|The update check failed. Try again later or open GitHub Releases.",
   updateInstall:"Скачайте файл и установите обновление поверх текущей версии.|Download the file and install the update over your current version.",
+  updateRelease:"Открыть страницу обновления|Open update release",
   updateFile:"Скачать|Download"
 });
 
 const releaseRepository="AdrianDem/Mothership_PC-Generated-List";
 const releasePage=`https://github.com/${releaseRepository}/releases`;
 const latestReleaseApi=`https://api.github.com/repos/${releaseRepository}/releases/latest`;
+const stableTag=/^app-v(\d{1,8}\.\d{1,8}\.\d{1,8})$/;
 
 function isNewerVersion(candidate,installed) {
   const currentParts=installed.split(".").slice(0,3).map(Number);
   const newParts=candidate.split(".").map(Number);
   const different=newParts.findIndex((part,index)=>part!==currentParts[index]);
-  return different===-1 ? installed.split(".").length===4 : newParts[different]>currentParts[different];
+  return different!==-1&&newParts[different]>currentParts[different];
 }
 
 function releaseInstallers(assets,version,platform) {
@@ -1807,6 +1809,29 @@ function releaseLink(url,label) {
   return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
 }
 
+async function findStableRelease() {
+  const request=new AbortController();
+  const timeout=setTimeout(()=>request.abort(),5000);
+  try {
+    const response=await fetch(latestReleaseApi,{credentials:"omit",redirect:"error",cache:"no-store",signal:request.signal});
+    if(!response.ok)throw Error("GitHub release request failed");
+    const release=await response.json();
+    const version=stableTag.exec(release?.tag_name)?.[1];
+    if(!version||release.draft||release.prerelease||!Array.isArray(release.assets))throw Error("Invalid release");
+    return {version,assets:release.assets};
+  } catch(error) {
+    if(typeof nativeInvoke!=="function")throw error;
+    const location=await nativeInvoke("stable_release_location",{});
+    const prefix=releasePage+"/tag/";
+    const version=typeof location==="string"&&location.startsWith(prefix)
+      ?stableTag.exec(location.slice(prefix.length))?.[1]:null;
+    if(!version)throw Error("Invalid stable release redirect");
+    return {version,assets:null};
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function checkUpdates() {
   const installed=document.documentElement.dataset.version;
   modal.innerHTML=`<h2>${t("checkUpdates")}</h2><p>${t("updateCurrent")} <b>${esc(installed)}</b></p>
@@ -1814,26 +1839,23 @@ async function checkUpdates() {
     <div class="actions">${releaseLink(releasePage,t("updateOpen"))}${button("done","close")}</div>`;
   modal.showModal();
   const result=modal.querySelector("#update-result");
-  const request=new AbortController();
-  const timeout=setTimeout(()=>request.abort(),10000);
   try {
-    const response=await fetch(latestReleaseApi,{credentials:"omit",redirect:"error",cache:"no-store",signal:request.signal});
-    if(!response.ok)throw Error("GitHub release request failed");
-    const release=await response.json();
-    const version=/^app-v(\d{1,8}\.\d{1,8}\.\d{1,8})$/.exec(release?.tag_name)?.[1];
-    if(!version||release.draft||release.prerelease||!Array.isArray(release.assets))throw Error("Invalid release");
+    const {version,assets}=await findStableRelease();
     if(!isNewerVersion(version,installed)) {
       result.textContent=t("updateLatest");
       return;
     }
-    const installers=releaseInstallers(release.assets,version,navigator.userAgent);
+    if(!assets) {
+      result.innerHTML=`<p><b>${t("updateAvailable")} ${version}</b></p>
+        <p>${releaseLink(`${releasePage}/tag/app-v${version}`,t("updateRelease"))}</p>`;
+      return;
+    }
+    const installers=releaseInstallers(assets,version,navigator.userAgent);
     const links=installers.map(({name})=>`<li>${releaseLink(`${releasePage}/download/app-v${version}/${encodeURIComponent(name)}`,`${t("updateFile")} ${name}`)}</li>`);
     result.innerHTML=`<p><b>${t("updateAvailable")} ${version}</b></p>${links.length?
       `<p>${t("updateInstall")}</p><ul>${links.join("")}</ul>` : `<p>${t("updateMissing")}</p>`}`;
   } catch {
     result.textContent=t("updateError");
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

@@ -3,10 +3,35 @@
 mod character_folder;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use std::time::Duration;
 use tauri::{AppHandle, Url, WebviewWindow};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
+
+const RELEASE_PATH: &str = "/AdrianDem/Mothership_PC-Generated-List/releases";
+
+#[tauri::command]
+async fn stable_release_location() -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(8))
+        .user_agent("Flight Ledger")
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .head(format!("https://github.com{RELEASE_PATH}/latest"))
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    if !response.status().is_redirection() {
+        return Err("Missing stable release redirect".to_owned());
+    }
+    response.headers().get(reqwest::header::LOCATION)
+        .and_then(|location| location.to_str().ok())
+        .map(str::to_owned)
+        .ok_or_else(|| "Missing stable release location".to_owned())
+}
 
 #[tauri::command]
 async fn save_export(
@@ -48,10 +73,10 @@ fn copy_map_code(app: AppHandle, code: String) -> Result<(), String> {
 #[tauri::command]
 fn open_reference(app: AppHandle, url: String) -> Result<(), String> {
     let destination = Url::parse(&url).map_err(|error| error.to_string())?;
-    let release_path = "/AdrianDem/Mothership_PC-Generated-List/releases";
     let github_release = destination.host_str() == Some("github.com")
-        && destination.path().strip_prefix(release_path)
-            .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with("/download/app-v"));
+        && destination.path().strip_prefix(RELEASE_PATH)
+            .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with("/download/app-v")
+                || suffix.strip_prefix("/tag/app-v").is_some_and(is_stable_version));
     let allowed = github_release || matches!(
         destination.host_str(),
         Some("www.tuesdayknightgames.com" | "www.mothershiprpg.ru")
@@ -69,6 +94,12 @@ fn open_reference(app: AppHandle, url: String) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+fn is_stable_version(value: &str) -> bool {
+    let parts: Vec<_> = value.split('.').collect();
+    parts.len() == 3 && parts.iter().all(|part|
+        (1..=8).contains(&part.len()) && part.bytes().all(|digit| digit.is_ascii_digit()))
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -76,6 +107,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             save_export,
+            stable_release_location,
             copy_map_code,
             open_reference,
             character_folder::character_folder,
