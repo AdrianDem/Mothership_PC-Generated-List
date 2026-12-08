@@ -82,7 +82,7 @@ jobs:
             runner: ubuntu-22.04
             args: --target x86_64-unknown-linux-gnu
           - name: macOS universal
-            runner: macos-latest
+            runner: macos-15-intel
             args: --target universal-apple-darwin
     steps:
       - uses: actions/checkout@v7
@@ -124,7 +124,7 @@ jobs:
           releaseId: ${{ needs.prepare-release.outputs.release_id }}
           includeUpdaterJson: false
       - name: Build and stage the Windows NSIS installer
-        if: runner.os == 'Windows' && (github.event_name != 'workflow_dispatch' || inputs.windows)
+        if: runner.os == 'Windows'
         id: windows-package
         shell: pwsh
         working-directory: desktop
@@ -138,7 +138,7 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Upload the unsigned installer for SignPath
-        if: steps.windows-package.outcome == 'success'
+        if: steps.windows-package.outcome == 'success' && inputs.windows
         id: windows-unsigned
         uses: actions/upload-artifact@v7
         with:
@@ -178,14 +178,22 @@ jobs:
           gh release upload "app-v$version" $signed --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Publish the approved unsigned Windows 1.0.5 installer
+        if: github.event_name == 'workflow_dispatch' && !inputs.windows && steps.windows-package.outcome == 'success'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content -Raw VERSION).Trim()
+          if ($version -ne '1.0.5') { throw 'Unsigned publication was approved for 1.0.5 only.' }
+          $file = "windows-unsigned/Flight.Ledger_${version}_x64-setup.exe"
+          Copy-Item -LiteralPath 'windows-unsigned/Flight Ledger Setup.exe' -Destination $file
+          if ((Get-AuthenticodeSignature -FilePath $file).Status -ne 'NotSigned') { throw 'Unexpected installer signature status.' }
+          gh release upload "app-v$version" $file --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   arch:
-    needs: package
+    needs: prepare-release
     permissions:
       contents: write
     uses: ./.github/workflows/arch-release.yml
-
-  source:
-    needs: package
-    permissions:
-      contents: write
-    uses: ./.github/workflows/source-archive.yml
