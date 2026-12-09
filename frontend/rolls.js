@@ -77,14 +77,14 @@ function stressAfter(row,c) {
   if(row.label==="restRoll")return Math.max(stressFloor(c),c.stress-Number(row.result)%10);
   return c.stress;
 }
-function damageValue(formula,strength,mode) {
-  if(formula==="str/10"){
-    const detail=strength+" / 10";
-    return {result:String(Math.floor(strength/10)),detail,mode,target:null};
-  }
-  if(/^\d{1,5}$/.test(formula))return {result:formula,detail:"",mode,target:null};
-  const row=diceExpression(formula,mode);
-  return row?{...row,result:String(Math.max(0,Number(row.result)))}:null;
+function damageValue(formula,strength,mode,modifier=0) {
+  let roll;
+  if(formula==="str/10")roll={result:Math.floor(strength/10),detail:strength+" / 10",mode,target:null};
+  else if(/^\d{1,5}$/.test(formula))roll={result:Number(formula),detail:"",mode,target:null};
+  else roll=diceExpression(formula,mode);
+  if(!roll)return null;
+  const detail=[roll.detail,modifier?t("flatModifier")+" "+formulaModifier(modifier):""].filter(Boolean).join(" · ");
+  return {...roll,detail,result:String(Math.max(0,Number(roll.result)+modifier))};
 }
 function rollDescription(row) {
   return row.label==="deathRoll"?deathDescription(row):woundDescription(row);
@@ -116,7 +116,7 @@ function displayRoll(row,extra="",controls="") {
   modalForm(t(row.label),resultBox(row)+extra+controls,()=>{},"","done");
 }
 
-function rollCheck(key) {
+function rollCheck(key,weapon) {
   const c=current, panic=key==="panic", rest=key==="restRoll";
   const choices=key==="statRoll"?attributes.slice(0,4):key==="saveRoll"?attributes.slice(4):null;
   const selector=choices?`<fieldset class="roll-options"><legend>${t(key)}</legend>
@@ -126,16 +126,18 @@ function rollCheck(key) {
   const manual=!c?number(panic?"stress":"target",panic?2:30,0,panic?STRESS_LIMIT:999):"";
   const skillSelect=c&&!panic&&!rest?`<label>${t("skillBonus")}<select name="skill">${option("","noSkill")}
     ${c.skills.map(id=>option(id,bi(skills[id].name)+" +"+skills[id].bonus)).join("")}</select></label>`:"";
-  modalForm(t(key),rollCharacterHeading(c)+selector+manual+
+  modalForm(weapon?t("weaponAttack")+" · "+itemName(weapon):t(key),rollCharacterHeading(c)+selector+manual+
+    (weapon?weaponNotes(weapon)+number("flatModifier",0,-99999,99999):"")+
     (rating!==undefined&&rating!==null?`<p>${t(panic?"stress":"target")} · ${rating}</p>`:"")+
     (rest?`<p class="muted">${t("restBased")}</p>`:"")+skillSelect+rollMode(),async data=>{
     const checkedKey=data.get("checkKey")||key;
     const base=choices&&c?c.stats[checkedKey]:rating;
     const skillKey=data.get("skill");
     const skill=own(skills,skillKey)?skillKey:"";
-    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0);
+    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0)+Number(data.get("flatModifier")||0);
     const row=makeCheck(checkedKey,target,data.get("mode"));
     row.skill=skill;
+    if(weapon)row.detail=[itemName(weapon),row.detail].filter(Boolean).join(" · ");
     const failed=["failure","criticalFailure"].includes(row.outcome);
     const extra=rest&&c?`<p>${t("restChange")} · ${stressAfter(row,c)-c.stress}</p>`:
       (c&&failed?`<p>${t(c.stress<STRESS_LIMIT?"addStress":"overflow")}</p>`:"");
@@ -149,32 +151,37 @@ function rollCheck(key) {
 function getDamageOptions(c) {
   const gear=c?.gear.flatMap(item=>{
     const formula=item.damageFormula||damageByItem[item.key];
-    return formula?[{id:item.id,key:item.key,name:itemName(item),formula}]:[];
+    return formula?[{id:item.id,key:item.key,name:itemName(item),formula,item}]:[];
   })||[];
   const presets=["revolver","frag"].filter(key=>!gear.some(item=>item.key===key))
     .map(key=>({id:key,name:t(key)+" · "+t("standardExample"),formula:damageByItem[key]}));
   return [...gear,...presets,{id:"unarmed",name:t("unarmed"),formula:"str/10"}];
 }
-function damageRoll() {
+function damageRoll(weaponId="") {
   const c=current, variants=getDamageOptions(c);
   modalForm(t("damageRoll"),rollCharacterHeading(c)+`<label>${t("rollWeapon")}<select name="weapon">
-    ${variants.map(v=>option(v.id,v.name+" ("+(v.formula==="str/10"?t("strength")+"/10":v.formula)+")")).join("")}
+    ${variants.map(v=>option(v.id,v.name+" ("+(v.formula==="str/10"?t("strength")+"/10":v.formula)+")",weaponId)).join("")}
     ${option("custom","customFormula")}</select></label>
+    <div id="damage-weapon-notes"></div>${number("flatModifier",0,-99999,99999)}
     <div id="custom-damage" hidden>${input("damageFormula","1d10","text","maxlength=40")}</div>
     ${c?"":`<div id="unarmed-strength" hidden>${number("strength",30,0,999)}</div>`}`+rollMode(),async data=>{
     const choice=data.get("weapon"), selected=variants.find(v=>v.id===choice);
     const formula=choice==="custom"?String(data.get("damageFormula")).trim():selected.formula;
-    const row=damageValue(formula,c?.stats.strength??n(data.get("strength"),0,999),data.get("mode"));
+    const row=damageValue(formula,c?.stats.strength??n(data.get("strength"),0,999),data.get("mode"),Number(data.get("flatModifier")));
     if(!row){formError("invalidDice");return false;}
     row.label=choice==="unarmed"?"unarmed":selected?.name||"damageRoll";
     await recordRoll(row,c);
     displayRoll(row);
     return false;
   },"","roll");
-  modal.querySelector("[name=weapon]").addEventListener("change",event=>{
-    $("#custom-damage").hidden=event.target.value!=="custom";
-    if(!c)$("#unarmed-strength").hidden=event.target.value!=="unarmed";
-  });
+  const picker=modal.querySelector("[name=weapon]");
+  const update=()=>{
+    $("#custom-damage").hidden=picker.value!=="custom";
+    if(!c)$("#unarmed-strength").hidden=picker.value!=="unarmed";
+    $("#damage-weapon-notes").innerHTML=weaponNotes(variants.find(value=>value.id===picker.value)?.item);
+  };
+  picker.addEventListener("change",update);
+  update();
 }
 function woundRoll() {
   const c=current;

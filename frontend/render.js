@@ -93,7 +93,8 @@ function render({top=false}={}) {
 
 function renderCrew() {
   main.innerHTML=`<section class="hero orbit"><span class="eyebrow">${t("offline")}</span><h1>${t("crew")}</h1><p>${t(folderSupported?"introDesktop":"intro")}</p>
-    <div class="actions">${button("guided","new","","primary")}${button("manual","custom")}${button("random","quick")}</div></section>
+    <div class="creation-modes">${[["guided","new","guidedModeHelp"],["manual","custom","manualModeHelp"],["random","quick","quickModeHelp"]].map(([label,action,help])=>
+      `<div>${button(label,action,"",action==="new"?"primary":"",`aria-describedby="${help}"`)}<p id="${help}">${t(help)}</p></div>`).join("")}</div></section>
     <section class="panel"><div class="toolbar"><input id="crew-search" type="search" aria-label="${t("search")}" placeholder="${t("search")}" value="${esc(search)}">
     <select id="crew-filter" aria-label="${t("status")}">${option("","all",statusFilter)}${statuses.map(key=>option(key,key,statusFilter)).join("")}</select></div>
     <div id="crew-results" aria-live="polite">${t("loading")}</div></section>
@@ -141,7 +142,7 @@ function renderProfile() {
     <section class="hero"><div class="profile-head actions">${avatar(c,true)}
   <div><p class="eyebrow">${bi(classes[c.role].name)} · ${t(c.status)}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</p><h1>${esc(nameOf(c))}</h1>${identity?`<p>${esc(identity)}</p>`:""}</div></div>
   <div class="actions">${button("edit","edit")}${button("export","export")}${button("downloadPdf","pdf","","primary")}${button("print","print")}${button("portraitCreate","editPortrait")}${button("portrait","portrait")}</div></section>
-    <div class="tabs" aria-label="${t("sheet")}">${["sheet","gear","skills","journal"].map(key=>button(key,"tab",key,"",`aria-pressed="${key===tab}"`)).join("")}</div>`;
+    ${questPatchProfile(c)}<div class="tabs" aria-label="${t("sheet")}">${["sheet","gear","skills","journal"].map(key=>button(key,"tab",key,"",`aria-pressed="${key===tab}"`)).join("")}</div>`;
   if(tab==="sheet") renderSheet(c);
   if(tab==="gear") renderGear(c);
   if(tab==="skills") renderSkills(c);
@@ -160,9 +161,12 @@ function renderSheet(c) {
 function renderGear(c) {
   const carried=c.gear.map(item=>{
     const desc=item.desc||(item.key?bi(items[item.key][3]):"");
-    return `<article><div class="title-line"><div><h3>${esc(itemName(item))} ×${item.qty}</h3>
-      <small>${t("ammo")} · ${item.ammo}</small></div><div class="actions">${button("−","ammo",item.id+":-1","",`aria-label="${t("ammo")} −1"`)}
-      ${button("+","ammo",item.id+":1","",`aria-label="${t("ammo")} +1"`)}${button("edit","item",item.id)}</div></div>${desc?`<p>${esc(desc)}</p>`:""}</article>`;
+    return `<article><div class="title-line"><div><h3>${esc(itemName(item))} ×${formatCredits(item.qty)}</h3>
+      <small>${t("ammo")} · ${formatCredits(item.ammo)} · ${t("price")} ${formatCredits(item.price)}</small>
+      ${item.weaponMagazine?`<p>${t("weaponLoaded")} · ${formatCredits(item.weaponLoaded)}/${formatCredits(item.weaponMagazine)}</p>`:""}</div><div class="actions">${button("−","ammo",item.id+":-1","",`aria-label="${t("ammo")} −1"`)}
+      ${button("+","ammo",item.id+":1","",`aria-label="${t("ammo")} +1"`)}${button("edit","item",item.id)}
+      ${item.weaponClass||item.damageFormula||damageByItem[item.key]?button("weaponAttack","weaponAttack",item.id):""}
+      ${item.damageFormula||damageByItem[item.key]?button("damageRoll","weaponDamage",item.id):""}</div></div>${weaponNotes(item)}${desc?`<p>${esc(desc)}</p>`:""}</article>`;
   }).join("");
   main.insertAdjacentHTML("beforeend",panel("personalGear",`<div class="title-line"><strong>${t("credits")} · ${formatCredits(c.credits)}</strong>
     ${button("custom","item","","primary")}</div><div class="list">${carried||`<p class="muted">${t("noGear")}</p>`}</div>`)+
@@ -223,7 +227,7 @@ function renderDice() {
     <div id="dice-result" aria-live="polite">${rows.length?resultBox(rows[0]):""}</div></form>
     <details class="dice-pool"><summary><strong>${t("dicePool")}</strong></summary>
       <form id="dice-pool-form">
-        <div class="dice-pool-fields">${poolDice.map(sides=>number("d"+sides,0,0,100)).join("")}</div>
+        <div class="dice-pool-fields">${poolDice.map(sides=>number("d"+sides,0,0,100)).join("")}${number("flatModifier",0,-99999,99999)}</div><output id="dice-pool-preview" aria-live="polite"></output>
         <div class="actions"><button type="submit" class="primary">${t("throwPool")}</button></div>
         <div id="dice-pool-error" class="muted" role="status" hidden></div>
       </form>

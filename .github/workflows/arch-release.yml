@@ -28,7 +28,7 @@ jobs:
             -v "$RUNNER_TEMP/flight-ledger-arch:/out" \
             archlinux:base-devel bash -euo pipefail -c '
               pacman -Syu --noconfirm --needed git rust nodejs npm webkit2gtk-4.1 gtk3 \
-                hicolor-icon-theme xdg-utils desktop-file-utils
+                hicolor-icon-theme xdg-utils desktop-file-utils openssl pkgconf
               useradd --create-home builder
               install -Dm644 -o builder -g builder /input/PKGBUILD /home/builder/PKGBUILD
               runuser -u builder -- bash -c "cd /home/builder && makepkg --noconfirm"

@@ -43,32 +43,58 @@ function generateName(previous="") {
   return pair;
 }
 
+const skillPrerequisites={
+  Psychology:["Linguistics","Zoology"],Pathology:["Zoology","Botany"],"Field Medicine":["Zoology"],
+  Ecology:["Botany","Geology"],"Asteroid Mining":["Geology","Industrial Equipment"],
+  "Mechanical Repair":["Industrial Equipment","Jury-Rigging"],Explosives:["Jury-Rigging","Chemistry","Military Training"],
+  Pharmacology:["Chemistry"],Hacking:["Computers"],Piloting:["Zero-G"],Physics:["Mathematics"],
+  Mysticism:["Art","Archaeology","Theology"],"Wilderness Survival":["Botany","Military Training"],
+  Firearms:["Military Training","Rimwise"],"Hand-to-Hand Combat":["Military Training","Rimwise","Athletics"],
+  Sophontology:["Psychology"],Exobiology:["Pathology"],Surgery:["Pathology","Field Medicine"],
+  Planetology:["Ecology","Asteroid Mining"],Robotics:["Mechanical Repair"],Engineering:["Mechanical Repair"],
+  Cybernetics:["Mechanical Repair"],"Artificial Intelligence":["Hacking"],Hyperspace:["Piloting","Physics","Mysticism"],
+  Xenoesotericism:["Mysticism"],Command:["Piloting","Firearms"]
+};
+const startingSkillPattern={marine:[[0,1,0],[2,0,0]],android:[[0,1,0],[2,0,0]],teamster:[[1,1,0]],scientist:[[2,1,1]]};
+function missingSkillPrerequisites(selected) {
+  const known=new Set(selected);
+  return selected.filter(key=>skillPrerequisites[key]&&!skillPrerequisites[key].some(parent=>known.has(parent)));
+}
+function matchesStartingSkills(role,selected) {
+  const base=classes[role].base;
+  if(!base.every(key=>selected.includes(key)))return false;
+  const counts=[0,0,0];
+  for(const key of selected)if(!base.includes(key))counts[skills[key].tier]++;
+  return startingSkillPattern[role].some(pattern=>pattern.every((count,tier)=>count===counts[tier]));
+}
 function startingSkills(role) {
-  const skillSet = [...classes[role].base];
-  if (role === "scientist") {
-    const chain = pick([["Computers","Hacking","Artificial Intelligence"],["Zoology","Ecology","Exobiology"],
-      ["Industrial Equipment","Mechanical Repair","Engineering"],["Chemistry","Pharmacology","Surgery"]]);
-    skillSet.push(...chain);
+  const selected=[...classes[role].base];
+  if(role==="scientist"){
+    const master=pick(Object.keys(skills).filter(key=>skills[key].tier===2));
+    const expert=pick(skillPrerequisites[master]);
+    selected.push(pick(skillPrerequisites[expert]),expert,master);
   }
-  if (role === "teamster") {
-    skillSet.push("Mechanical Repair");
-  }
-  const trained = Object.keys(skills).filter(key => skills[key].tier === 0 && !skillSet.includes(key));
-  const count = ["marine","android"].includes(role) ? 2 : 1;
-  for (let i=0;i<count;i++) skillSet.push(trained.splice(die(trained.length)-1,1)[0]);
-  return skillSet;
+  if(role==="teamster") selected.push("Mechanical Repair");
+  const available=Object.keys(skills).filter(key=>skills[key].tier===0&&!selected.includes(key));
+  const count=role==="marine"||role==="android"?2:1;
+  for(let i=0;i<count;i++)selected.push(available.splice(die(available.length)-1,1)[0]);
+  return selected;
 }
 
 function startingStatBase(cls,key,adjustedStat) {
   return (coreStats.includes(key)?25:10)+(cls.mods[key]??0)+(key===adjustedStat?(cls.choice??0):0);
 }
 
-function fitsStartingStats(role,stats) {
+function startingStatIssues(role,stats) {
   const cls=classes[role];
-  return (cls.choice?coreStats:[null]).some(adjustedStat=>attributes.every(key=>{
-    const roll=stats[key]-startingStatBase(cls,key,adjustedStat);
-    return roll>=2&&roll<=20;
+  const options=(cls.choice?coreStats:[null]).map(adjusted=>attributes.filter(key=>{
+    const roll=stats[key]-startingStatBase(cls,key,adjusted);
+    return roll<2||roll>20;
   }));
+  return options.reduce((best,issues)=>issues.length<best.length?issues:best);
+}
+function fitsStartingStats(role,stats) {
+  return startingStatIssues(role,stats).length===0;
 }
 
 function draftCharacter(role, boost, custom=false) {
@@ -101,10 +127,11 @@ function normalize(v) {
   c.minStress=n(v.minStress??2,0,STRESS_LIMIT);
   c.stress=n(v.stress??c.minStress,0,STRESS_LIMIT);
   for (const key of ["armor","credits","score"]) c[key]=n(v[key]);
+  c.questPatches=normalizeQuestPatches(v.questPatches);
   c.skills=Array.isArray(v.skills) ? [...new Set(v.skills.filter(key=>own(skills,key)))] : [];
   c.gear=Array.isArray(v.gear) ? v.gear.filter(item=>item&&typeof item==="object").map(item=>({
     id:uuid(),key:own(items,item.key)?item.key:"",name:str(item.name,240),desc:str(item.desc,4000),
-    qty:n(item.qty,1),price:n(item.price),ammo:n(item.ammo),damageFormula:str(item.damageFormula,40)
+    qty:n(item.qty,1),price:n(item.price),ammo:n(item.ammo),damageFormula:str(item.damageFormula,40),...weaponDetails(item)
   })) : [];
   c.history=Array.isArray(v.history) ? v.history.slice(0,40).filter(row=>row&&typeof row==="object").map(row=>({
     label:str(row.label,200), mode:str(row.mode,24), result:str(row.result,64), detail:str(row.detail,2000), target:Number.isFinite(row.target)?row.target:null,
@@ -186,14 +213,16 @@ async function readPage(start, search, status) {
   });
 }
 
-async function readBackup() {
+async function readAllRecords(store) {
   const base=await db;
   return new Promise((resolve,reject)=>{
-    const req=base.transaction("crew").objectStore("crew").getAll();
+    const req=base.transaction(store).objectStore(store).getAll();
     req.onsuccess=()=>resolve(req.result);
     req.onerror=()=>reject(req.error);
   });
 }
+
+const readBackup=()=>readAllRecords("crew");
 
 function diceExpression(raw, mode) {
   const form=raw.trim().toLowerCase().replace(/\s/g,"").replace(/к/g,"d");

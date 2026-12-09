@@ -14,6 +14,7 @@ function characterPdfSections(c) {
       return itemName(item)+" ×"+item.qty+(item.ammo?" · "+t("ammo")+" "+item.ammo:"")+(formula?" · "+t("damage")+" "+formula:"")+
         (item.desc?"\n"+item.desc:"");
     })},
+    {title:t("questPatches"),lines:(c.questPatches||[]).map(patch=>[patch.name,patch.desc].filter(Boolean).join(" · "))},
     {title:t("conditions"),lines:c.conditions?[c.conditions]:[]},
     {title:t("training"),lines:c.training?[c.training]:[]},
     {title:t("notes"),lines:[...values([["trinket",c.trinket||(c.trinketPair?bi(c.trinketPair):"")],

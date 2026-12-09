@@ -9,7 +9,7 @@ const read = async url => (await readFile(url, "utf8"))
 const modules = [
   "data.js", "model.js", "render.js", "map.js",
   "rolls.js", "pdf-font.js", "pdf.js", "knowledge.js", "updates.js", "wallpaper.js", "wallpaper-colors.js", "theme.js", "settings.js",
-  "gm-tables.js", "gm.js", "terrain.js", "gm-tools.js", "portrait-photo.js", "portrait.js", "creation-gear.js", "app.js"
+  "gm-tables.js", "gm.js", "terrain.js", "gm-tools.js", "portrait-photo.js", "portrait.js", "creation-gear.js", "weapons.js", "quest-patches.js", "app.js"
 ];
 const [shell, styles, license, versionText, ...parts] = await Promise.all([
   read(new URL("shell.html", import.meta.url)),

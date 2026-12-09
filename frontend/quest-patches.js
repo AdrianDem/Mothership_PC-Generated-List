@@ -1,0 +1,135 @@
+Object.assign(words,{
+  questPatches:"Нашивки за квесты|Quest patches", questPatchCreate:"Новая нашивка|New patch",
+  questPatchAward:"Выдать экипажу|Award to crew", questPatchShare:"Код нашивки|Patch code",
+  questPatchImport:"Получить по коду|Import patch code", questPatchImage:"Изображение нашивки|Patch image",
+  questPatchEmpty:"Нашивки ещё не добавлены.|No patches yet.",
+  questPatchNoCrew:"Сначала создайте персонажей в экипаже.|Create crew characters first.",
+  questPatchChoose:"Выберите хотя бы одного персонажа.|Select at least one character.",
+  questPatchInvalid:"Этот код нашивки не распознан.|This patch code is invalid.",
+  questPatchHelp:"Выдайте нашивку персонажам на этом устройстве или передайте её код игроку.|Award the patch to characters on this device or give its code to a player."
+});
+let gmSection="tools";
+let patchDb;
+function openPatchDb() {
+  patchDb??=new Promise((resolve,reject)=>{
+    const request=indexedDB.open("flight-ledger-quest-patches",1);
+    request.onupgradeneeded=()=>request.result.createObjectStore("patches",{keyPath:"id"});
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+  return patchDb;
+}
+async function questPatchIO(method,value) {
+  const base=await openPatchDb();
+  return new Promise((resolve,reject)=>{
+    const tx=base.transaction("patches",method==="put"?"readwrite":"readonly");
+    const request=value===undefined?tx.objectStore("patches")[method]():tx.objectStore("patches")[method](value);
+    tx.oncomplete=()=>resolve(request.result);
+    tx.onabort=()=>reject(tx.error);
+    tx.onerror=()=>reject(tx.error);
+  });
+}
+function normalizeQuestPatches(list) {
+  if(!Array.isArray(list))return [];
+  const found=new Map();
+  for(const entry of list){
+    if(!entry||typeof entry.id!=="string"||!/^[a-z0-9-]{16,64}$/i.test(entry.id))continue;
+    const name=str(entry.name,100).trim(),desc=str(entry.desc,1200);
+    if(name&&!found.has(entry.id))found.set(entry.id,{id:entry.id,name,desc,
+      image:validImage(entry.image)&&entry.image.length<=160000?entry.image:""});
+  }
+  return [...found.values()];
+}
+function questPatchTile(patch) {
+  return `<article class="quest-patch">${patch.image?`<img alt="" src="${esc(patch.image)}">`:""}
+    <div><h3>${esc(patch.name)}</h3><p>${esc(patch.desc)}</p></div></article>`;
+}
+function questPatchProfile(c) {
+  const patches=c.questPatches||[];
+  return `<details class="panel quest-patch-panel" ${patches.length?"open":""}>
+    <summary>${t("questPatches")} · ${patches.length}</summary>
+    <div class="quest-patch-list">${patches.map(questPatchTile).join("")}</div>
+    ${button("questPatchImport","questPatchImport")}</details>`;
+}
+function gmSections() {
+  return `<div class="tabs">${button("gmTitle","gmSection","tools","",`aria-pressed="${gmSection==="tools"}"`)}
+    ${button("questPatches","gmSection","quest","",`aria-pressed="${gmSection==="quest"}"`)}</div>`;
+}
+function showQuestPatches() {
+  main.innerHTML=gmSections()+`<section class="panel"><h1>${t("questPatches")}</h1>
+    <p>${t("questPatchHelp")}</p>${button("questPatchCreate","questPatchCreate","","primary")}
+    <div id="quest-library" class="quest-patch-list" aria-live="polite"></div></section>`;
+  const target=$("#quest-library");
+  questPatchIO("getAll").then(patches=>{
+    if(!target.isConnected)return;
+    target.innerHTML=patches.map(patch=>`<div>${questPatchTile(patch)}<div class="actions">
+      ${button("questPatchAward","questPatchAward",patch.id)}${button("questPatchShare","questPatchShare",patch.id)}</div></div>`).join("")
+      ||`<p>${t("questPatchEmpty")}</p>`;
+  }).catch(report);
+}
+function editQuestPatch() {
+  modalForm(t("questPatchCreate"),`${input("name","","text","required maxlength=100")}
+    ${textarea("desc","")}<label>${t("questPatchImage")}<input type="file" name="patchImage"
+      accept="image/png,image/jpeg,image/gif,image/webp,image/avif"></label>`,async data=>{
+    const name=String(data.get("name")).trim();
+    if(!name){formError("questPatchInvalid");return false;}
+    let image="";
+    const file=data.get("patchImage");
+    if(file?.size){
+      try {image=await imageData(file,192,true);}
+      catch {formError("mapImageError");return false;}
+    }
+    await questPatchIO("put",{id:uuid(),name,desc:str(data.get("desc"),1200).trim(),image});
+    showQuestPatches();
+  });
+}
+function addAward(c,patch) {
+  if((c.questPatches||[]).some(entry=>entry.id===patch.id))return false;
+  c.questPatches=[...(c.questPatches||[]),patch];
+  return true;
+}
+async function selectPatchRecipients(id) {
+  const patch=await questPatchIO("get",id);
+  if(!patch)return;
+  const crew=(await readAllRecords("listing")).filter(c=>c.controller!=="gm");
+  if(!crew.length){notify("questPatchNoCrew");return;}
+  modalForm(t("questPatchAward"),questPatchTile(patch)+`<div class="grid">${crew.map(c=>
+    `<label class="check"><input type="checkbox" name="recipient" value="${esc(c.id)}"><span>${esc(nameOf(c))}</span></label>`).join("")}</div>`,async data=>{
+    const ids=data.getAll("recipient");
+    if(!ids.length){formError("questPatchChoose");return false;}
+    const task=characterWrites.then(async()=>{
+      const changes=[];
+      for(const id of ids){
+        const c=await readRecord("crew",id);
+        if(c&&c.controller!=="gm"&&addAward(c,patch)){
+          c.updated=Date.now();
+          changes.push(c);
+        }
+      }
+      if(changes.length)await writeRecords(changes);
+      changes.forEach(c=>{if(c.id===current?.id)current=c;});
+    });
+    characterWrites=task.catch(()=>{});
+    await task;
+    notify("saved");
+  },"","questPatchAward");
+}
+async function shareQuestPatch(id) {
+  const patch=await questPatchIO("get",id);
+  if(!patch)return;
+  const code=JSON.stringify({format:"flight-ledger-quest-patch",version:1,patch});
+  modalForm(t("questPatchShare"),`<textarea spellcheck="false" rows="5" readonly aria-label="${t("questPatchShare")}">${esc(code)}</textarea>`,
+    async()=>{await download("flight-ledger-quest-patch.txt",code,"text/plain");},"","downloadCode");
+}
+function importQuestPatch() {
+  modalForm(t("questPatchImport"),`<label>${t("questPatchShare")}<textarea name="patchCode" rows="5" required maxlength="200000" spellcheck="false"></textarea></label>`,async data=>{
+    let patch;
+    try {
+      const parsed=JSON.parse(data.get("patchCode"));
+      if(parsed.format==="flight-ledger-quest-patch"&&parsed.version===1)[patch]=normalizeQuestPatches([parsed.patch]);
+    } catch {}
+    if(!patch){formError("questPatchInvalid");return false;}
+    await changeCharacter(c=>addAward(c,patch));
+    notify("saved");
+  },"","questPatchImport");
+}

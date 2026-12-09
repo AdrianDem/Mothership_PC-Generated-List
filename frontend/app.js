@@ -92,34 +92,37 @@ function setupCharacter(custom=false) {
 function readManualStats(data) {
   return Object.fromEntries(attributes.map(key=>[key,n(data.get(key),0,999)]));
 }
-function connectManualStats(form,role) {
-  const notice=form.querySelector("#custom-stats-warning");
-  const confirm=form.elements.confirmCustomStats;
-  const update=()=>{
-    const outside=!fitsStartingStats(role,readManualStats(new FormData(form)));
-    notice.hidden=!outside;
-    confirm.required=outside;
-    if(!outside)confirm.checked=false;
-  };
-  form.addEventListener("input",event=>{
-    if(attributes.includes(event.target.name))update();
-  });
-  update();
+function creationIssues(role,data,custom) {
+  const values=custom?startingStatIssues(role,readManualStats(data)):[];
+  const issues=values.length?[fillMessage("startingStatsIssue",values.map(t).join(", "))]:[];
+  const health=Number(data.get("maxHealth")), credits=readCredits(data);
+  if(health<11||health>20)issues.push(t("startingHealthRule"));
+  if(Number(data.get("maxWounds"))!==classes[role].wounds)issues.push(fillMessage("startingWoundsRule",classes[role].wounds));
+  if(credits<20||credits>200||credits%10)issues.push(t("startingCreditsRule"));
+  const selected=data.getAll("startingSkill");
+  if(!matchesStartingSkills(role,selected))issues.push(t("startingSkillsIssue"));
+  const missing=missingSkillPrerequisites(selected);
+  if(missing.length)issues.push(fillMessage("startingPrerequisitesIssue",missing.map(key=>bi(skills[key].name)).join(", ")));
+  return issues;
 }
 function reviewCharacter(c,custom,currentStress="") {
-  const statsMarkup=attributes.map(key=>custom?number(key,c.stats[key],0,999):input(key,c.stats[key],"number","readonly")).join("");
+  const group=(key,content)=>`<fieldset class="creation-section"><legend>${t(key)}</legend>${content}</fieldset>`;
+  const scoreFields=keys=>`<div class="grid">${keys.map(key=>custom?number(key,c.stats[key],0,999):input(key,c.stats[key],"number","readonly")).join("")}</div>`;
   const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
-    ${nameField(c.name)}<div class="grid">${demographicFields(c)}</div>
-    <p class="muted">${t(custom?"manualHelp":"startingRollHelp")}</p><div class="grid">${statsMarkup}</div>
-    ${custom?`<div id="custom-stats-warning" hidden><p id="custom-stats-help" class="muted">${t("customStatsWarning")}</p>
-      <label class="portrait-toggle"><input type="checkbox" name="confirmCustomStats" aria-describedby="custom-stats-help">${t("confirmCustomStats")}</label></div>`:""}
-    <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${creditInput(c.credits)}${stressFields(c,currentStress)}</div>
+    ${group("details",`${nameField(c.name)}<div class="grid">${demographicFields(c)}</div>
+      <label class="portrait-toggle"><input type="checkbox" name="makePortrait" aria-controls="creation-portrait" ${c.appearance?"checked":""}>${t("portraitCreate")}</label>
+      <div id="creation-portrait" hidden></div>`)}
+    ${group("status",`<p class="muted">${t("startingHealthRule")} ${fillMessage("startingWoundsRule",classes[c.role].wounds)}</p>
+      <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${stressFields(c,currentStress)}</div>`)}
+    ${group("stats",`<p class="muted">${t(custom?"manualHelp":"startingRollHelp")} ${t("startingStatsRule")}</p>${scoreFields(coreStats)}`)}
+    ${group("saves",`<p class="muted">${t("startingSavesRule")}</p>${scoreFields(attributes.slice(4))}`)}
     <details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
-    <p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>${skillChecklist(c,true)}</details>
-    ${startingGearMarkup(c)}
-    <label class="portrait-toggle"><input type="checkbox" name="makePortrait" aria-controls="creation-portrait" ${c.appearance?"checked":""}>${t("portraitCreate")}</label>
-    <div id="creation-portrait" hidden></div>`;
+    <p class="muted">${t("startingSkills_"+c.role)} ${t("skillsHelp")}</p>${skillChecklist(c,true)}</details>
+    ${group("gear",`<p class="muted">${t("startingCreditsRule")} ${t("startingGearRule")}</p>${creditInput(c.credits)}${startingGearMarkup(c)}`)}
+    <div id="custom-stats-warning" hidden><p><strong>${t("startingOutliers")}</strong></p><ul id="custom-stats-help"></ul>
+      <label class="portrait-toggle"><input type="checkbox" name="confirmCustomStats" aria-describedby="custom-stats-help">${t("confirmCustomStats")}</label></div>`;
   modalForm(t("setup"),formBody,async data=>{
+    if(creationIssues(c.role,data,custom).length&&!data.has("confirmCustomStats")){formError("startingOutliers");return false;}
     try {Object.assign(c,readDraftPortrait());}
     catch {formError("portraitError");return false;}
     c.name=String(data.get("name")).trim();
@@ -134,13 +137,26 @@ function reviewCharacter(c,custom,currentStress="") {
     await openNew(c);
   },custom?"":button("reroll","reroll","","",`data-role="${c.role}"`),"create");
   const form=modal.querySelector("form");
-  if(custom) connectManualStats(form,c.role);
+
   readDraftPortrait=connectCreationPortrait(form,c);
   connectStartingGear(form.querySelector(".starting-gear"),c);
-  const skillsPanel=form.querySelector(".starting-skills");
-  skillsPanel.addEventListener("change",()=>{
-    skillsPanel.querySelector("[data-skill-count]").textContent=skillsPanel.querySelectorAll("input:checked").length;
+  const warning=form.querySelector("#custom-stats-warning");
+  const confirm=form.elements.confirmCustomStats;
+  const refreshIssues=()=>{
+    const data=new FormData(form), issues=creationIssues(c.role,data,custom);
+    warning.hidden=issues.length===0;
+    confirm.required=issues.length>0;
+    warning.querySelector("ul").innerHTML=issues.map(issue=>`<li>${esc(issue)}</li>`).join("");
+    form.querySelector("[data-skill-count]").textContent=data.getAll("startingSkill").length;
+    if(!issues.length)confirm.checked=false;
+  };
+  form.addEventListener("input",event=>{
+    if(attributes.includes(event.target.name)||["credits","maxHealth","maxWounds","startingSkill"].includes(event.target.name)) {
+      confirm.checked=false;
+      refreshIssues();
+    }
   });
+  refreshIssues();
   for(const field of modal.querySelectorAll('input[type="number"][required], input[name="credits"]')) {
     field.addEventListener("focus",()=>{
       if(field.value!=="0")return;
@@ -236,18 +252,23 @@ function editItem(id) {
   const item=current.gear.find(value=>value.id===id)||newItem();
   const existing=Boolean(id);
   modalForm(t("item"),`${input("name",existing?itemName(item):"","text","required maxlength=120")}
-    <div class="grid">${number("quantity",item.qty,1)}${number("ammo",item.ammo)}${number("price",item.price)}</div>
+    <div class="grid">${inventoryNumber("quantity",item.qty)}${inventoryNumber("ammo",item.ammo)}${inventoryNumber("price",item.price)}</div>
     ${input("damageFormula",item.damageFormula||damageByItem[item.key]||"","text","maxlength=40")}
+    ${damageBuilderMarkup()}${weaponFields(item)}
     <label>${t("notes")}<textarea name="desc" maxlength="4000">${esc(item.desc)}</textarea></label>`,
     async data=>{
       const damageFormula=String(data.get("damageFormula")).trim();
       if(damageFormula&&!damageValue(damageFormula,30,"normal")){formError("invalidDice");return false;}
+      const weaponMagazine=readInventoryNumber(data,"weaponMagazine"),weaponLoaded=readInventoryNumber(data,"weaponLoaded");
+      if(weaponLoaded>weaponMagazine){formError("wrongMagazine");return false;}
+      const weapon=weaponDetails({...Object.fromEntries(data),weaponMagazine,weaponLoaded});
       await changeCharacter(record=>{
-      const updated={...item,damageFormula,name:String(data.get("name")).trim(),desc:String(data.get("desc")).trim(),qty:n(data.get("quantity"),1),
-        ammo:n(data.get("ammo")),price:n(data.get("price"))};
+      const updated={...item,...weapon,damageFormula,name:String(data.get("name")).trim(),desc:String(data.get("desc")).trim(),qty:Math.max(1,readInventoryNumber(data,"quantity")),
+        ammo:readInventoryNumber(data,"ammo"),price:readInventoryNumber(data,"price")};
       if(item.key&&updated.name===itemName(item)) updated.name=item.name;
       record.gear=existing?record.gear.map(value=>value.id===id?updated:value):[...record.gear,updated];
     });},existing?button("remove","deleteItem",id,"danger"):"");
+  connectDamageBuilder(modal.querySelector("form"));
 }
 function moveVitals(operation) {
   modalForm(t(operation),number("amount",1,1,9999),async data=>{
@@ -284,6 +305,7 @@ function printCharacter() {
   ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
   <h2>${t("skills")}</h2><p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
   ${c.gear.map(item=>`<p>${esc(itemName(item))} ×${item.qty}${item.ammo?" · "+t("ammo")+" "+item.ammo:""}</p>`).join("")}
+  ${(c.questPatches||[]).map(patch=>line("questPatches",[patch.name,patch.desc].filter(Boolean).join(" · "))).join("")}
   ${line("conditions",c.conditions)}${line("training",c.training)}${line("trinket",c.trinket||(c.trinketPair?bi(c.trinketPair):""))}
   ${line("patch",c.patch||(c.patchPair?bi(c.patchPair):""))}${line("notes",c.notes)}`;
   window.print();
@@ -320,8 +342,8 @@ async function decodeMapCode(input) {
 }
 let activeMapCode="";
 async function shareCode() {
-  activeMapCode=await makeMapCode(map);
-  modalForm(t("share"),`<p>${t("shareHelp")}</p><textarea id="map-code" aria-label="${t("share")}" rows="5" spellcheck="false" readonly>${activeMapCode}</textarea>
+  activeMapCode=await makeMapCode(await playerMapSnapshot(map));
+  modalForm(t("share"),`<p>${t("shareHelp")} ${map.fog||map.tokens.some(token=>token.hidden)?t("fogPlayerCode"):""}</p><textarea id="map-code" aria-label="${t("share")}" rows="5" spellcheck="false" readonly>${activeMapCode}</textarea>
     <div class="actions">${button("copyCode","copyCode","","primary")}${button("downloadCode","downloadCode")}</div>`,()=>{},"","done");
 }
 function joinCode() {
@@ -516,6 +538,17 @@ async function handleAction(event) {
       case "next": if(nextPage){crewPage.push(nextPage);await loadCrew();}break;
       case "tab": tab=value;renderProfile();break;
       case "check": rollCheck(value);break;
+      case "weaponAttack": {
+        const weapon=current?.gear.find(item=>item.id===value);
+        if(weapon)rollCheck("combat",weapon);
+        break;
+      }
+      case "weaponDamage": if(current?.gear.some(item=>item.id===value))damageRoll(value);break;
+      case "gmSection": if(appMode==="gm"){gmSection=value;renderGm();}break;
+      case "questPatchCreate": if(appMode==="gm")editQuestPatch();break;
+      case "questPatchAward": if(appMode==="gm")await selectPatchRecipients(value);break;
+      case "questPatchShare": if(appMode==="gm")await shareQuestPatch(value);break;
+      case "questPatchImport": if(mainView==="profile"&&current)importQuestPatch();break;
       case "rollType": routeRoll(value);break;
       case "rollCharacter": await pickRollCharacter();break;
       case "markDead":
@@ -584,7 +617,16 @@ async function handleAction(event) {
         const board=structuredClone(map);board.tokens=board.tokens.filter(token=>token.id!==selectedToken);
         selectedToken="";await updateMap(board);break;
       }
-      case "brush": brush=value;drawMap();break;
+      case "brush": if(!fogBrush(value)||appMode==="gm"){brush=value;drawMap();}break;
+      case "mapFog": if(map&&appMode==="gm"){
+        brush=value==="close"?"fogReveal":"";
+        await updateMap({...map,fog:value==="open"?allFogCells(map):{}});
+        break;
+      }else break;
+      case "mapTokenVisibility": if(map&&appMode==="gm"){
+        await updateMap({...map,tokens:map.tokens.map(token=>token.id===value?{...token,hidden:!token.hidden}:token)});
+        break;
+      }else break;
       case "mapZoom": mapZoom=value==="fit"?1:clamp(mapZoom+Number(value)*.25,.5,3);drawMap();break;
       case "mapImage": {
         const boardId=map.id;
@@ -633,7 +675,8 @@ document.addEventListener("change",async event=>{
 });
 document.addEventListener("input",event=>{
   const el=event.target;
-  if(el.name==="credits")formatCreditField(el);
+  if(el.name==="credits"||el.hasAttribute("data-inventory-number"))formatCreditField(el);
+  if(el.form?.id==="dice-pool-form")$("#dice-pool-preview").textContent=poolFormula(new FormData(el.form));
   if(el.id==="crew-search"){
     search=el.value;crewPage=[null];listRequest++;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadCrew,140);
@@ -658,7 +701,7 @@ main.addEventListener("submit",async event=>{
     message.hidden=total>0&&total<=100;
     if(!message.hidden){message.textContent=t(total?"tooManyDice":"emptyPool");return;}
     const formulaForm=$("#dice-form");
-    formulaForm.elements.expression.value=groups.filter(({count})=>count>0).map(({sides,count})=>`${count}d${sides}`).join("+");
+    formulaForm.elements.expression.value=poolFormula(data);
     formulaForm.requestSubmit();
     return;
   }

@@ -9,6 +9,44 @@ Object.assign(words,{
   mapColor:"Цвет жетона|Token color", mapImageError:"Выберите изображение PNG, JPEG, GIF, WebP или AVIF.|Choose a PNG, JPEG, GIF, WebP, or AVIF image.",
   mapFit:"Подогнать|Fit board", mapZoom:"Масштаб|Zoom", mapResize:"Настройки карты|Map settings", mapRemoveToken:"Убрать жетон|Remove token", mapDraw:"Рисовать карту|Draw the map", mapMove:"Двигать жетоны|Move tokens"
 });
+Object.assign(words,{
+  fogEnable:"Включить туман войны|Enable fog of war", fogReveal:"Открыть клетки|Reveal cells",
+  fogHide:"Закрыть клетки|Hide cells", fogOpenAll:"Открыть всю карту|Reveal all cells",
+  fogCloseAll:"Закрыть всю карту|Hide all cells", fogPlayerCode:"Код для игроков содержит только открытое.|The player code contains only revealed content.",
+  tokenConceal:"Скрыть жетон|Hide token",tokenReveal:"Показать жетон|Reveal token"
+});
+const fogBrush=value=>value==="fogReveal"||value==="fogHide";
+const visibleMapCell=(board,cell)=>!board.fog||Object.hasOwn(board.fog,cell);
+const visibleMapToken=(board,token)=>!token.hidden&&visibleMapCell(board,token.x+token.y*board.cols);
+const allFogCells=board=>Object.fromEntries(Array.from({length:board.rows*board.cols},(_,cell)=>[cell,true]));
+
+async function maskMapImage(board) {
+  if(!board.image||!board.fog||Object.keys(board.fog).length===board.rows*board.cols)return board.image;
+  if(!Object.keys(board.fog).length)return "";
+  const image=new Image();
+  image.src=board.image;
+  await image.decode();
+  const canvas=document.createElement("canvas");
+  canvas.width=image.naturalWidth;
+  canvas.height=image.naturalHeight;
+  const context=canvas.getContext("2d");
+  context.fillStyle="#151c20";
+  context.fillRect(0,0,canvas.width,canvas.height);
+  for(const key of Object.keys(board.fog)){
+    const col=Number(key)%board.cols,row=Math.floor(Number(key)/board.cols);
+    const x=Math.floor(col*canvas.width/board.cols),y=Math.floor(row*canvas.height/board.rows);
+    const w=Math.floor((col+1)*canvas.width/board.cols)-x,h=Math.floor((row+1)*canvas.height/board.rows)-y;
+    if(w>0&&h>0)context.drawImage(image,x,y,w,h,x,y,w,h);
+  }
+  return canvas.toDataURL("image/jpeg",.88);
+}
+
+async function playerMapSnapshot(board) {
+  return {...board,image:await maskMapImage(board),
+    tiles:Object.fromEntries(Object.entries(board.tiles||{}).filter(([cell])=>visibleMapCell(board,cell))),
+    tokens:board.tokens.filter(token=>visibleMapToken(board,token))};
+}
+
 const terrainTypes={grass:"Трава|Grass",forest:"Растительность|Vegetation",sand:"Песок|Sand",rock:"Скалы|Rocks",water:"Вода|Water",path:"Тропа|Trail",
   void:"Вакуум|Vacuum",metal:"Металл|Metal",ice:"Лёд|Ice",lava:"Лава|Lava"};
 const tileTypes={floor:"Пол|Floor",wall:"Стена|Wall",door:"Дверь|Door",erase:"Ластик|Erase",...terrainTypes};
@@ -64,38 +102,53 @@ function drawMap() {
   const scroll=$("#map-scroll");
   const coordinates=scroll?[scroll.scrollLeft,scroll.scrollTop]:[0,0];
   if(!map){ area.innerHTML=`<div class="empty"><p>${t("mapEmpty")}</p></div>`; return; }
-  const board=map;
-  const pet=board.tokens.find(token=>token.id===selectedToken&&token.kind==="pet");
+  const board=map, gm=appMode==="gm";
+  if(!gm&&fogBrush(brush))brush="";
+  const drawnTokens=gm?board.tokens:board.tokens.filter(token=>visibleMapToken(board,token));
+  if(!drawnTokens.some(token=>token.id===selectedToken))selectedToken="";
+  const selected=drawnTokens.find(token=>token.id===selectedToken);
+  const pet=drawnTokens.find(token=>token.id===selectedToken&&token.kind==="pet");
   const terrain=appMode==="gm"||Object.values(board.tiles||{}).some(type=>own(terrainTypes,type));
   area.innerHTML=`<section class="panel"><div class="toolbar"><label>${t("mapName")}<select id="map-picker">
       ${maps.map(row=>option(row.id,row.name,board.id)).join("")}</select></label><div class="actions">
       ${button("mapResize","mapSettings")}${button("share","mapExport","","primary")}</div></div>
       <div class="actions">${button("mapBackground","mapImage")}${board.image?button("mapClear","mapClear"):""}
       ${button("mapMarker","mapToken","","primary")}${button("mapCrew","mapCrew")}${appMode==="gm"?button("gmPetAdd","gmMapPet"):""}
-      ${selectedToken?button("mapRemoveToken","mapRemoveToken","","danger"):""}</div><p class="muted">${t("mapSelect")}</p>
+      ${selectedToken?button("mapRemoveToken","mapRemoveToken","","danger"):""}
+      ${gm&&selected?button(selected.hidden?"tokenReveal":"tokenConceal","mapTokenVisibility",selected.id):""}</div><p class="muted">${t("mapSelect")}</p>
       <div class="stepper"><span>${t("mapZoom")}</span>${button("−","mapZoom","-1")}${button("mapFit","mapZoom","fit")}${button("+","mapZoom","1")}</div>
       <div class="actions" aria-label="${t("mapDraw")}">${button("mapMove","brush","","",`aria-pressed="${!brush}"`)}
       ${Object.entries(tileTypes).filter(([key])=>terrain||!own(terrainTypes,key)).map(([key,label])=>button(bi(label),"brush",key,"",`aria-pressed="${key===brush}"`)).join("")}</div>
+      ${gm?`<div class="actions">${board.fog?
+        ["fogReveal","fogHide"].map(key=>button(key,"brush",key,"",`aria-pressed="${key===brush}"`)).join("")+
+        button("fogOpenAll","mapFog","open")+button("fogCloseAll","mapFog","close"):
+        button("fogEnable","mapFog","close")}</div>`:""}
       <div id="map-scroll"><div id="board" aria-label="${esc(board.name)}" style="--cols:${board.cols};--rows:${board.rows};--zoom:${mapZoom}">
       ${board.image?`<img class="board-image" alt="" src="${esc(board.image)}">`:""}<div class="board-grid"></div><div class="board-tiles">
-      ${Object.entries(board.tiles||{}).map(([cell,type])=>`<i class="map-tile" data-type="${type}" style="--x:${Number(cell)%board.cols};--y:${Math.floor(Number(cell)/board.cols)}"></i>`).join("")}</div>
-      ${board.tokens.map(token=>`<button class="map-token" type="button" aria-pressed="${selectedToken===token.id}"
+      ${Object.entries(board.tiles||{}).filter(([cell])=>gm||visibleMapCell(board,cell)).map(([cell,type])=>`<i class="map-tile" data-type="${type}" style="--x:${Number(cell)%board.cols};--y:${Math.floor(Number(cell)/board.cols)}"></i>`).join("")}</div>
+      ${board.fog?`<div class="board-tiles map-fog ${gm?"gm-fog":""}">${Array.from({length:board.cols*board.rows},(_,cell)=>
+        visibleMapCell(board,cell)?"":`<i class="map-tile fog-cell" style="--x:${cell%board.cols};--y:${Math.floor(cell/board.cols)}"></i>`).join("")}</div>`:""}
+      ${drawnTokens.map(token=>`<button class="map-token ${token.hidden?"token-concealed":""}" type="button" aria-pressed="${selectedToken===token.id}"
       title="${esc(token.detail?`${token.name} — ${token.detail}`:token.name)}" aria-label="${esc(token.name)}" data-token="${token.id}"
       style="--x:${token.x};--y:${token.y};--token:${token.color}">${token.image?`<img alt="" src="${esc(token.image)}">`:token.kind==="pet"?"🐾":esc(Array.from(token.name)[0]||"•")}</button>`).join("")}</div></div>
-      <div class="actions">${board.tokens.map(token=>button(token.name,"mapSelect",token.id,"",`aria-pressed="${token.id===selectedToken}"`)).join("")}</div>
+      <div class="actions">${drawnTokens.map(token=>button(token.name,"mapSelect",token.id,"",`aria-pressed="${token.id===selectedToken}"`)).join("")}</div>
       ${pet?renderPetDetails(pet):""}
       </section>`;
   $("#map-scroll").scrollTo(...coordinates);
 }
 const validImage=value=>typeof value==="string"&&/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(value);
+function normalizeFog(fog,cols,rows) {
+  return Object.fromEntries(Object.keys(fog).filter(cell=>/^(0|[1-9]\d*)$/.test(cell)&&Number(cell)<cols*rows).map(cell=>[cell,true]));
+}
 function normalizeMap(data) {
   if(!data || typeof data.name!=="string"||!Array.isArray(data.tokens)) throw Error("map");
   const cols=n(data.cols,4,80),rows=n(data.rows,4,80);
   return {id:uuid(),name:str(data.name,100)||t("mapBlank"),cols,rows,image:validImage(data.image)?data.image:"",
+    ...(data.fog&&typeof data.fog==="object"?{fog:normalizeFog(data.fog,cols,rows)}:{}),
     tiles:Object.fromEntries(Object.entries(data.tiles||{}).filter(([cell,type])=>/^\d+$/.test(cell)&&Number(cell)<cols*rows&&own(tileTypes,type)&&type!=="erase")),
     tokens:data.tokens.filter(token=>token&&typeof token==="object").map(token=>({
       id:uuid(),name:str(token.name,100)||t("unnamed"),color:colors.includes(token.color)?token.color:colors[0],
-      image:validImage(token.image)?token.image:"",x:n(token.x,0,cols-1),y:n(token.y,0,rows-1),
+      image:validImage(token.image)?token.image:"",...(token.hidden===true?{hidden:true}:{}),x:n(token.x,0,cols-1),y:n(token.y,0,rows-1),
       ...(token.kind==="pet"?{kind:"pet",detail:str(token.detail,300),pet:normalizePetStats(token.pet)}:{})
     }))};
 }
@@ -121,6 +174,10 @@ function mapSettings(existing) {
     board.tiles=Object.fromEntries(Object.entries(board.tiles||{}).flatMap(([cell,type])=>{
       const x=Number(cell)%oldCols,y=Math.floor(Number(cell)/oldCols);
       return x<board.cols&&y<board.rows?[[x+y*board.cols,type]]:[];
+    }));
+    if(board.fog)board.fog=Object.fromEntries(Object.keys(board.fog).flatMap(cell=>{
+      const x=Number(cell)%oldCols,y=Math.floor(Number(cell)/oldCols);
+      return x<board.cols&&y<board.rows?[[x+y*board.cols,true]]:[];
     }));
     for(const token of board.tokens){token.x=Math.min(board.cols-1,token.x);token.y=Math.min(board.rows-1,token.y);}
     await updateMap(board,true);
@@ -198,7 +255,7 @@ main.addEventListener("click",event=>{
   const board=event.target.closest("#board");
   if(!board) return;
   const element=event.target.closest("[data-token]");
-  if(element) {
+  if(element&&!fogBrush(brush)) {
     if(selectedToken!==element.dataset.token) { selectedToken=element.dataset.token;drawMap(); }
     return;
   }
@@ -208,6 +265,13 @@ main.addEventListener("click",event=>{
   const y=clamp(Math.floor((event.clientY-rect.top)*map.rows/rect.height),0,map.rows-1);
   if(brush) {
     const cell=x+y*map.cols;
+    if(fogBrush(brush)){
+      if(appMode!=="gm"||!map.fog)return;
+      const updated={...map,fog:{...map.fog}};
+      if(brush==="fogReveal")updated.fog[cell]=true;else delete updated.fog[cell];
+      updateMap(updated).catch(report);
+      return;
+    }
     const updated={...map,tiles:{...map.tiles}};
     if(brush==="erase")delete updated.tiles[cell];else updated.tiles[cell]=brush;
     updateMap(updated).catch(report);

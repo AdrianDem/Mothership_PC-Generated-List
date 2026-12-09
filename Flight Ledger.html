@@ -24,7 +24,7 @@ SOFTWARE.
 
 
 -->
-<html lang="ru" data-version="1.0.6.2">
+<html lang="ru" data-version="1.0.7">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -268,13 +268,32 @@ button,summary,h2,h3{overflow-wrap:anywhere}
   .side nav button{font-size:.82rem}
 }
 @media(min-width:761px) and (max-height:500px){.side{position:static;height:auto}.locale{margin-top:0}}
+
+.creation-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:12px}
+.creation-modes button{width:100%;height:auto;min-height:44px}
+.creation-modes p{font-size:.875rem;line-height:1.35;margin:.45rem 0 0}
+.creation-section{border:1px solid var(--line);border-radius:8px;min-width:0;margin:0;padding:12px;display:grid;gap:8px}
+.creation-section legend{font-weight:700;padding:0 6px}
+.creation-section p{margin:0}
+.weapon-fields .grid{margin-block:8px}
+#damage-weapon-notes{white-space:pre-wrap;overflow-wrap:anywhere}
+.quest-patch-panel{margin-bottom:12px}
+.quest-patch-list{display:grid;gap:12px;margin:12px 0}
+.quest-patch{display:flex;align-items:flex-start;gap:12px;overflow-wrap:anywhere}
+.quest-patch h3,.quest-patch p{margin:0}
+.quest-patch p{white-space:pre-wrap}
+.quest-patch img{width:54px;height:54px;object-fit:cover;border-radius:8px}
+.map-fog{z-index:2}
+.fog-cell{background:#151c20;opacity:1}
+.gm-fog .fog-cell{opacity:.55}
+.map-token.token-concealed{opacity:.55;border-style:dashed}
 </style>
 </head>
 <body>
 <div id="theme-wallpaper" aria-hidden="true" hidden></div>
 <div class="shell">
 <aside class="side">
-  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.6.2</small></div></div>
+  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.7</small></div></div>
   <button type="button" class="mobile-menu-toggle" id="mobile-menu-toggle" aria-controls="side-controls" aria-expanded="false"><span aria-hidden="true">☰</span><span id="mobile-menu-label"></span></button>
   <button type="button" class="mobile-menu-scrim" id="mobile-menu-scrim" tabindex="-1"></button>
   <div class="side-controls" id="side-controls">
@@ -361,6 +380,21 @@ const items = {
 };
 const signature = {trinket:["Ключ от списанного шаттла|Key to a decommissioned shuttle","Неисправный датчик кислорода|Broken oxygen gauge","Кассета с шумом прибоя|Cassette of ocean sounds","Стекло от старого визора|Glass from an old visor"],patch:["Сборочная бригада 12|Assembly crew 12","Проверено в вакууме|Vacuum tested","Последняя смена|Last shift","Дальний рейс|Long haul"]};
 
+signature.trinket.push(
+  "Жетон без номера|Unnumbered claim token","Слепок неизвестного ключа|Cast of an unknown key",
+  "Пустая ампула с подписью|Signed empty vial","Кольцо из обмотки кабеля|Ring made from wire sleeving",
+  "Тепловой снимок пустой койки|Thermal image of an empty bunk","Шахматный конь из реголита|Regolith chess knight",
+  "Детский браслет с орбиты|Child's orbital wristband","Сувенирный билет на последний рейс|Souvenir ticket for the last flight",
+  "Магнит с шахты № 6|Magnet from mine No. 6","Герметичный конверт из обсерватории|Sealed observatory envelope",
+  "Бусина из манометра|Bead from a pressure gauge","Пломба списанного грузового отсека|Decommissioned cargo seal");
+signature.patch.push(
+  "Вернулись своим ходом|Made it back under our own power","Не открывать изнутри|Do not open from inside",
+  "Трижды на орбите|Three times in orbit","Смена закончится на рассвете|Shift ends at dawn",
+  "Экипаж спасательного буя|Rescue beacon crew","Станция на связи|Station on the line",
+  "План Б на обратной стороне|Plan B on the reverse","Груз без получателя|Cargo without a consignee",
+  "Ветераны холодного дока|Cold dock veterans","Синяя смена|Blue shift",
+  "Карантин пройден|Cleared quarantine","Снаружи тише|Quieter outside");
+
 
 const $ = selector => document.querySelector(selector);
 let language = "ru";
@@ -407,32 +441,58 @@ function generateName(previous="") {
   return pair;
 }
 
+const skillPrerequisites={
+  Psychology:["Linguistics","Zoology"],Pathology:["Zoology","Botany"],"Field Medicine":["Zoology"],
+  Ecology:["Botany","Geology"],"Asteroid Mining":["Geology","Industrial Equipment"],
+  "Mechanical Repair":["Industrial Equipment","Jury-Rigging"],Explosives:["Jury-Rigging","Chemistry","Military Training"],
+  Pharmacology:["Chemistry"],Hacking:["Computers"],Piloting:["Zero-G"],Physics:["Mathematics"],
+  Mysticism:["Art","Archaeology","Theology"],"Wilderness Survival":["Botany","Military Training"],
+  Firearms:["Military Training","Rimwise"],"Hand-to-Hand Combat":["Military Training","Rimwise","Athletics"],
+  Sophontology:["Psychology"],Exobiology:["Pathology"],Surgery:["Pathology","Field Medicine"],
+  Planetology:["Ecology","Asteroid Mining"],Robotics:["Mechanical Repair"],Engineering:["Mechanical Repair"],
+  Cybernetics:["Mechanical Repair"],"Artificial Intelligence":["Hacking"],Hyperspace:["Piloting","Physics","Mysticism"],
+  Xenoesotericism:["Mysticism"],Command:["Piloting","Firearms"]
+};
+const startingSkillPattern={marine:[[0,1,0],[2,0,0]],android:[[0,1,0],[2,0,0]],teamster:[[1,1,0]],scientist:[[2,1,1]]};
+function missingSkillPrerequisites(selected) {
+  const known=new Set(selected);
+  return selected.filter(key=>skillPrerequisites[key]&&!skillPrerequisites[key].some(parent=>known.has(parent)));
+}
+function matchesStartingSkills(role,selected) {
+  const base=classes[role].base;
+  if(!base.every(key=>selected.includes(key)))return false;
+  const counts=[0,0,0];
+  for(const key of selected)if(!base.includes(key))counts[skills[key].tier]++;
+  return startingSkillPattern[role].some(pattern=>pattern.every((count,tier)=>count===counts[tier]));
+}
 function startingSkills(role) {
-  const skillSet = [...classes[role].base];
-  if (role === "scientist") {
-    const chain = pick([["Computers","Hacking","Artificial Intelligence"],["Zoology","Ecology","Exobiology"],
-      ["Industrial Equipment","Mechanical Repair","Engineering"],["Chemistry","Pharmacology","Surgery"]]);
-    skillSet.push(...chain);
+  const selected=[...classes[role].base];
+  if(role==="scientist"){
+    const master=pick(Object.keys(skills).filter(key=>skills[key].tier===2));
+    const expert=pick(skillPrerequisites[master]);
+    selected.push(pick(skillPrerequisites[expert]),expert,master);
   }
-  if (role === "teamster") {
-    skillSet.push("Mechanical Repair");
-  }
-  const trained = Object.keys(skills).filter(key => skills[key].tier === 0 && !skillSet.includes(key));
-  const count = ["marine","android"].includes(role) ? 2 : 1;
-  for (let i=0;i<count;i++) skillSet.push(trained.splice(die(trained.length)-1,1)[0]);
-  return skillSet;
+  if(role==="teamster") selected.push("Mechanical Repair");
+  const available=Object.keys(skills).filter(key=>skills[key].tier===0&&!selected.includes(key));
+  const count=role==="marine"||role==="android"?2:1;
+  for(let i=0;i<count;i++)selected.push(available.splice(die(available.length)-1,1)[0]);
+  return selected;
 }
 
 function startingStatBase(cls,key,adjustedStat) {
   return (coreStats.includes(key)?25:10)+(cls.mods[key]??0)+(key===adjustedStat?(cls.choice??0):0);
 }
 
-function fitsStartingStats(role,stats) {
+function startingStatIssues(role,stats) {
   const cls=classes[role];
-  return (cls.choice?coreStats:[null]).some(adjustedStat=>attributes.every(key=>{
-    const roll=stats[key]-startingStatBase(cls,key,adjustedStat);
-    return roll>=2&&roll<=20;
+  const options=(cls.choice?coreStats:[null]).map(adjusted=>attributes.filter(key=>{
+    const roll=stats[key]-startingStatBase(cls,key,adjusted);
+    return roll<2||roll>20;
   }));
+  return options.reduce((best,issues)=>issues.length<best.length?issues:best);
+}
+function fitsStartingStats(role,stats) {
+  return startingStatIssues(role,stats).length===0;
 }
 
 function draftCharacter(role, boost, custom=false) {
@@ -465,10 +525,11 @@ function normalize(v) {
   c.minStress=n(v.minStress??2,0,STRESS_LIMIT);
   c.stress=n(v.stress??c.minStress,0,STRESS_LIMIT);
   for (const key of ["armor","credits","score"]) c[key]=n(v[key]);
+  c.questPatches=normalizeQuestPatches(v.questPatches);
   c.skills=Array.isArray(v.skills) ? [...new Set(v.skills.filter(key=>own(skills,key)))] : [];
   c.gear=Array.isArray(v.gear) ? v.gear.filter(item=>item&&typeof item==="object").map(item=>({
     id:uuid(),key:own(items,item.key)?item.key:"",name:str(item.name,240),desc:str(item.desc,4000),
-    qty:n(item.qty,1),price:n(item.price),ammo:n(item.ammo),damageFormula:str(item.damageFormula,40)
+    qty:n(item.qty,1),price:n(item.price),ammo:n(item.ammo),damageFormula:str(item.damageFormula,40),...weaponDetails(item)
   })) : [];
   c.history=Array.isArray(v.history) ? v.history.slice(0,40).filter(row=>row&&typeof row==="object").map(row=>({
     label:str(row.label,200), mode:str(row.mode,24), result:str(row.result,64), detail:str(row.detail,2000), target:Number.isFinite(row.target)?row.target:null,
@@ -550,14 +611,16 @@ async function readPage(start, search, status) {
   });
 }
 
-async function readBackup() {
+async function readAllRecords(store) {
   const base=await db;
   return new Promise((resolve,reject)=>{
-    const req=base.transaction("crew").objectStore("crew").getAll();
+    const req=base.transaction(store).objectStore(store).getAll();
     req.onsuccess=()=>resolve(req.result);
     req.onerror=()=>reject(req.error);
   });
 }
+
+const readBackup=()=>readAllRecords("crew");
 
 function diceExpression(raw, mode) {
   const form=raw.trim().toLowerCase().replace(/\s/g,"").replace(/к/g,"d");
@@ -704,7 +767,8 @@ function render({top=false}={}) {
 
 function renderCrew() {
   main.innerHTML=`<section class="hero orbit"><span class="eyebrow">${t("offline")}</span><h1>${t("crew")}</h1><p>${t(folderSupported?"introDesktop":"intro")}</p>
-    <div class="actions">${button("guided","new","","primary")}${button("manual","custom")}${button("random","quick")}</div></section>
+    <div class="creation-modes">${[["guided","new","guidedModeHelp"],["manual","custom","manualModeHelp"],["random","quick","quickModeHelp"]].map(([label,action,help])=>
+      `<div>${button(label,action,"",action==="new"?"primary":"",`aria-describedby="${help}"`)}<p id="${help}">${t(help)}</p></div>`).join("")}</div></section>
     <section class="panel"><div class="toolbar"><input id="crew-search" type="search" aria-label="${t("search")}" placeholder="${t("search")}" value="${esc(search)}">
     <select id="crew-filter" aria-label="${t("status")}">${option("","all",statusFilter)}${statuses.map(key=>option(key,key,statusFilter)).join("")}</select></div>
     <div id="crew-results" aria-live="polite">${t("loading")}</div></section>
@@ -752,7 +816,7 @@ function renderProfile() {
     <section class="hero"><div class="profile-head actions">${avatar(c,true)}
   <div><p class="eyebrow">${bi(classes[c.role].name)} · ${t(c.status)}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</p><h1>${esc(nameOf(c))}</h1>${identity?`<p>${esc(identity)}</p>`:""}</div></div>
   <div class="actions">${button("edit","edit")}${button("export","export")}${button("downloadPdf","pdf","","primary")}${button("print","print")}${button("portraitCreate","editPortrait")}${button("portrait","portrait")}</div></section>
-    <div class="tabs" aria-label="${t("sheet")}">${["sheet","gear","skills","journal"].map(key=>button(key,"tab",key,"",`aria-pressed="${key===tab}"`)).join("")}</div>`;
+    ${questPatchProfile(c)}<div class="tabs" aria-label="${t("sheet")}">${["sheet","gear","skills","journal"].map(key=>button(key,"tab",key,"",`aria-pressed="${key===tab}"`)).join("")}</div>`;
   if(tab==="sheet") renderSheet(c);
   if(tab==="gear") renderGear(c);
   if(tab==="skills") renderSkills(c);
@@ -771,9 +835,12 @@ function renderSheet(c) {
 function renderGear(c) {
   const carried=c.gear.map(item=>{
     const desc=item.desc||(item.key?bi(items[item.key][3]):"");
-    return `<article><div class="title-line"><div><h3>${esc(itemName(item))} ×${item.qty}</h3>
-      <small>${t("ammo")} · ${item.ammo}</small></div><div class="actions">${button("−","ammo",item.id+":-1","",`aria-label="${t("ammo")} −1"`)}
-      ${button("+","ammo",item.id+":1","",`aria-label="${t("ammo")} +1"`)}${button("edit","item",item.id)}</div></div>${desc?`<p>${esc(desc)}</p>`:""}</article>`;
+    return `<article><div class="title-line"><div><h3>${esc(itemName(item))} ×${formatCredits(item.qty)}</h3>
+      <small>${t("ammo")} · ${formatCredits(item.ammo)} · ${t("price")} ${formatCredits(item.price)}</small>
+      ${item.weaponMagazine?`<p>${t("weaponLoaded")} · ${formatCredits(item.weaponLoaded)}/${formatCredits(item.weaponMagazine)}</p>`:""}</div><div class="actions">${button("−","ammo",item.id+":-1","",`aria-label="${t("ammo")} −1"`)}
+      ${button("+","ammo",item.id+":1","",`aria-label="${t("ammo")} +1"`)}${button("edit","item",item.id)}
+      ${item.weaponClass||item.damageFormula||damageByItem[item.key]?button("weaponAttack","weaponAttack",item.id):""}
+      ${item.damageFormula||damageByItem[item.key]?button("damageRoll","weaponDamage",item.id):""}</div></div>${weaponNotes(item)}${desc?`<p>${esc(desc)}</p>`:""}</article>`;
   }).join("");
   main.insertAdjacentHTML("beforeend",panel("personalGear",`<div class="title-line"><strong>${t("credits")} · ${formatCredits(c.credits)}</strong>
     ${button("custom","item","","primary")}</div><div class="list">${carried||`<p class="muted">${t("noGear")}</p>`}</div>`)+
@@ -834,7 +901,7 @@ function renderDice() {
     <div id="dice-result" aria-live="polite">${rows.length?resultBox(rows[0]):""}</div></form>
     <details class="dice-pool"><summary><strong>${t("dicePool")}</strong></summary>
       <form id="dice-pool-form">
-        <div class="dice-pool-fields">${poolDice.map(sides=>number("d"+sides,0,0,100)).join("")}</div>
+        <div class="dice-pool-fields">${poolDice.map(sides=>number("d"+sides,0,0,100)).join("")}${number("flatModifier",0,-99999,99999)}</div><output id="dice-pool-preview" aria-live="polite"></output>
         <div class="actions"><button type="submit" class="primary">${t("throwPool")}</button></div>
         <div id="dice-pool-error" class="muted" role="status" hidden></div>
       </form>
@@ -866,6 +933,44 @@ Object.assign(words,{
   mapColor:"Цвет жетона|Token color", mapImageError:"Выберите изображение PNG, JPEG, GIF, WebP или AVIF.|Choose a PNG, JPEG, GIF, WebP, or AVIF image.",
   mapFit:"Подогнать|Fit board", mapZoom:"Масштаб|Zoom", mapResize:"Настройки карты|Map settings", mapRemoveToken:"Убрать жетон|Remove token", mapDraw:"Рисовать карту|Draw the map", mapMove:"Двигать жетоны|Move tokens"
 });
+Object.assign(words,{
+  fogEnable:"Включить туман войны|Enable fog of war", fogReveal:"Открыть клетки|Reveal cells",
+  fogHide:"Закрыть клетки|Hide cells", fogOpenAll:"Открыть всю карту|Reveal all cells",
+  fogCloseAll:"Закрыть всю карту|Hide all cells", fogPlayerCode:"Код для игроков содержит только открытое.|The player code contains only revealed content.",
+  tokenConceal:"Скрыть жетон|Hide token",tokenReveal:"Показать жетон|Reveal token"
+});
+const fogBrush=value=>value==="fogReveal"||value==="fogHide";
+const visibleMapCell=(board,cell)=>!board.fog||Object.hasOwn(board.fog,cell);
+const visibleMapToken=(board,token)=>!token.hidden&&visibleMapCell(board,token.x+token.y*board.cols);
+const allFogCells=board=>Object.fromEntries(Array.from({length:board.rows*board.cols},(_,cell)=>[cell,true]));
+
+async function maskMapImage(board) {
+  if(!board.image||!board.fog||Object.keys(board.fog).length===board.rows*board.cols)return board.image;
+  if(!Object.keys(board.fog).length)return "";
+  const image=new Image();
+  image.src=board.image;
+  await image.decode();
+  const canvas=document.createElement("canvas");
+  canvas.width=image.naturalWidth;
+  canvas.height=image.naturalHeight;
+  const context=canvas.getContext("2d");
+  context.fillStyle="#151c20";
+  context.fillRect(0,0,canvas.width,canvas.height);
+  for(const key of Object.keys(board.fog)){
+    const col=Number(key)%board.cols,row=Math.floor(Number(key)/board.cols);
+    const x=Math.floor(col*canvas.width/board.cols),y=Math.floor(row*canvas.height/board.rows);
+    const w=Math.floor((col+1)*canvas.width/board.cols)-x,h=Math.floor((row+1)*canvas.height/board.rows)-y;
+    if(w>0&&h>0)context.drawImage(image,x,y,w,h,x,y,w,h);
+  }
+  return canvas.toDataURL("image/jpeg",.88);
+}
+
+async function playerMapSnapshot(board) {
+  return {...board,image:await maskMapImage(board),
+    tiles:Object.fromEntries(Object.entries(board.tiles||{}).filter(([cell])=>visibleMapCell(board,cell))),
+    tokens:board.tokens.filter(token=>visibleMapToken(board,token))};
+}
+
 const terrainTypes={grass:"Трава|Grass",forest:"Растительность|Vegetation",sand:"Песок|Sand",rock:"Скалы|Rocks",water:"Вода|Water",path:"Тропа|Trail",
   void:"Вакуум|Vacuum",metal:"Металл|Metal",ice:"Лёд|Ice",lava:"Лава|Lava"};
 const tileTypes={floor:"Пол|Floor",wall:"Стена|Wall",door:"Дверь|Door",erase:"Ластик|Erase",...terrainTypes};
@@ -921,38 +1026,53 @@ function drawMap() {
   const scroll=$("#map-scroll");
   const coordinates=scroll?[scroll.scrollLeft,scroll.scrollTop]:[0,0];
   if(!map){ area.innerHTML=`<div class="empty"><p>${t("mapEmpty")}</p></div>`; return; }
-  const board=map;
-  const pet=board.tokens.find(token=>token.id===selectedToken&&token.kind==="pet");
+  const board=map, gm=appMode==="gm";
+  if(!gm&&fogBrush(brush))brush="";
+  const drawnTokens=gm?board.tokens:board.tokens.filter(token=>visibleMapToken(board,token));
+  if(!drawnTokens.some(token=>token.id===selectedToken))selectedToken="";
+  const selected=drawnTokens.find(token=>token.id===selectedToken);
+  const pet=drawnTokens.find(token=>token.id===selectedToken&&token.kind==="pet");
   const terrain=appMode==="gm"||Object.values(board.tiles||{}).some(type=>own(terrainTypes,type));
   area.innerHTML=`<section class="panel"><div class="toolbar"><label>${t("mapName")}<select id="map-picker">
       ${maps.map(row=>option(row.id,row.name,board.id)).join("")}</select></label><div class="actions">
       ${button("mapResize","mapSettings")}${button("share","mapExport","","primary")}</div></div>
       <div class="actions">${button("mapBackground","mapImage")}${board.image?button("mapClear","mapClear"):""}
       ${button("mapMarker","mapToken","","primary")}${button("mapCrew","mapCrew")}${appMode==="gm"?button("gmPetAdd","gmMapPet"):""}
-      ${selectedToken?button("mapRemoveToken","mapRemoveToken","","danger"):""}</div><p class="muted">${t("mapSelect")}</p>
+      ${selectedToken?button("mapRemoveToken","mapRemoveToken","","danger"):""}
+      ${gm&&selected?button(selected.hidden?"tokenReveal":"tokenConceal","mapTokenVisibility",selected.id):""}</div><p class="muted">${t("mapSelect")}</p>
       <div class="stepper"><span>${t("mapZoom")}</span>${button("−","mapZoom","-1")}${button("mapFit","mapZoom","fit")}${button("+","mapZoom","1")}</div>
       <div class="actions" aria-label="${t("mapDraw")}">${button("mapMove","brush","","",`aria-pressed="${!brush}"`)}
       ${Object.entries(tileTypes).filter(([key])=>terrain||!own(terrainTypes,key)).map(([key,label])=>button(bi(label),"brush",key,"",`aria-pressed="${key===brush}"`)).join("")}</div>
+      ${gm?`<div class="actions">${board.fog?
+        ["fogReveal","fogHide"].map(key=>button(key,"brush",key,"",`aria-pressed="${key===brush}"`)).join("")+
+        button("fogOpenAll","mapFog","open")+button("fogCloseAll","mapFog","close"):
+        button("fogEnable","mapFog","close")}</div>`:""}
       <div id="map-scroll"><div id="board" aria-label="${esc(board.name)}" style="--cols:${board.cols};--rows:${board.rows};--zoom:${mapZoom}">
       ${board.image?`<img class="board-image" alt="" src="${esc(board.image)}">`:""}<div class="board-grid"></div><div class="board-tiles">
-      ${Object.entries(board.tiles||{}).map(([cell,type])=>`<i class="map-tile" data-type="${type}" style="--x:${Number(cell)%board.cols};--y:${Math.floor(Number(cell)/board.cols)}"></i>`).join("")}</div>
-      ${board.tokens.map(token=>`<button class="map-token" type="button" aria-pressed="${selectedToken===token.id}"
+      ${Object.entries(board.tiles||{}).filter(([cell])=>gm||visibleMapCell(board,cell)).map(([cell,type])=>`<i class="map-tile" data-type="${type}" style="--x:${Number(cell)%board.cols};--y:${Math.floor(Number(cell)/board.cols)}"></i>`).join("")}</div>
+      ${board.fog?`<div class="board-tiles map-fog ${gm?"gm-fog":""}">${Array.from({length:board.cols*board.rows},(_,cell)=>
+        visibleMapCell(board,cell)?"":`<i class="map-tile fog-cell" style="--x:${cell%board.cols};--y:${Math.floor(cell/board.cols)}"></i>`).join("")}</div>`:""}
+      ${drawnTokens.map(token=>`<button class="map-token ${token.hidden?"token-concealed":""}" type="button" aria-pressed="${selectedToken===token.id}"
       title="${esc(token.detail?`${token.name} — ${token.detail}`:token.name)}" aria-label="${esc(token.name)}" data-token="${token.id}"
       style="--x:${token.x};--y:${token.y};--token:${token.color}">${token.image?`<img alt="" src="${esc(token.image)}">`:token.kind==="pet"?"🐾":esc(Array.from(token.name)[0]||"•")}</button>`).join("")}</div></div>
-      <div class="actions">${board.tokens.map(token=>button(token.name,"mapSelect",token.id,"",`aria-pressed="${token.id===selectedToken}"`)).join("")}</div>
+      <div class="actions">${drawnTokens.map(token=>button(token.name,"mapSelect",token.id,"",`aria-pressed="${token.id===selectedToken}"`)).join("")}</div>
       ${pet?renderPetDetails(pet):""}
       </section>`;
   $("#map-scroll").scrollTo(...coordinates);
 }
 const validImage=value=>typeof value==="string"&&/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(value);
+function normalizeFog(fog,cols,rows) {
+  return Object.fromEntries(Object.keys(fog).filter(cell=>/^(0|[1-9]\d*)$/.test(cell)&&Number(cell)<cols*rows).map(cell=>[cell,true]));
+}
 function normalizeMap(data) {
   if(!data || typeof data.name!=="string"||!Array.isArray(data.tokens)) throw Error("map");
   const cols=n(data.cols,4,80),rows=n(data.rows,4,80);
   return {id:uuid(),name:str(data.name,100)||t("mapBlank"),cols,rows,image:validImage(data.image)?data.image:"",
+    ...(data.fog&&typeof data.fog==="object"?{fog:normalizeFog(data.fog,cols,rows)}:{}),
     tiles:Object.fromEntries(Object.entries(data.tiles||{}).filter(([cell,type])=>/^\d+$/.test(cell)&&Number(cell)<cols*rows&&own(tileTypes,type)&&type!=="erase")),
     tokens:data.tokens.filter(token=>token&&typeof token==="object").map(token=>({
       id:uuid(),name:str(token.name,100)||t("unnamed"),color:colors.includes(token.color)?token.color:colors[0],
-      image:validImage(token.image)?token.image:"",x:n(token.x,0,cols-1),y:n(token.y,0,rows-1),
+      image:validImage(token.image)?token.image:"",...(token.hidden===true?{hidden:true}:{}),x:n(token.x,0,cols-1),y:n(token.y,0,rows-1),
       ...(token.kind==="pet"?{kind:"pet",detail:str(token.detail,300),pet:normalizePetStats(token.pet)}:{})
     }))};
 }
@@ -978,6 +1098,10 @@ function mapSettings(existing) {
     board.tiles=Object.fromEntries(Object.entries(board.tiles||{}).flatMap(([cell,type])=>{
       const x=Number(cell)%oldCols,y=Math.floor(Number(cell)/oldCols);
       return x<board.cols&&y<board.rows?[[x+y*board.cols,type]]:[];
+    }));
+    if(board.fog)board.fog=Object.fromEntries(Object.keys(board.fog).flatMap(cell=>{
+      const x=Number(cell)%oldCols,y=Math.floor(Number(cell)/oldCols);
+      return x<board.cols&&y<board.rows?[[x+y*board.cols,true]]:[];
     }));
     for(const token of board.tokens){token.x=Math.min(board.cols-1,token.x);token.y=Math.min(board.rows-1,token.y);}
     await updateMap(board,true);
@@ -1055,7 +1179,7 @@ main.addEventListener("click",event=>{
   const board=event.target.closest("#board");
   if(!board) return;
   const element=event.target.closest("[data-token]");
-  if(element) {
+  if(element&&!fogBrush(brush)) {
     if(selectedToken!==element.dataset.token) { selectedToken=element.dataset.token;drawMap(); }
     return;
   }
@@ -1065,6 +1189,13 @@ main.addEventListener("click",event=>{
   const y=clamp(Math.floor((event.clientY-rect.top)*map.rows/rect.height),0,map.rows-1);
   if(brush) {
     const cell=x+y*map.cols;
+    if(fogBrush(brush)){
+      if(appMode!=="gm"||!map.fog)return;
+      const updated={...map,fog:{...map.fog}};
+      if(brush==="fogReveal")updated.fog[cell]=true;else delete updated.fog[cell];
+      updateMap(updated).catch(report);
+      return;
+    }
     const updated={...map,tiles:{...map.tiles}};
     if(brush==="erase")delete updated.tiles[cell];else updated.tiles[cell]=brush;
     updateMap(updated).catch(report);
@@ -1153,14 +1284,14 @@ function stressAfter(row,c) {
   if(row.label==="restRoll")return Math.max(stressFloor(c),c.stress-Number(row.result)%10);
   return c.stress;
 }
-function damageValue(formula,strength,mode) {
-  if(formula==="str/10"){
-    const detail=strength+" / 10";
-    return {result:String(Math.floor(strength/10)),detail,mode,target:null};
-  }
-  if(/^\d{1,5}$/.test(formula))return {result:formula,detail:"",mode,target:null};
-  const row=diceExpression(formula,mode);
-  return row?{...row,result:String(Math.max(0,Number(row.result)))}:null;
+function damageValue(formula,strength,mode,modifier=0) {
+  let roll;
+  if(formula==="str/10")roll={result:Math.floor(strength/10),detail:strength+" / 10",mode,target:null};
+  else if(/^\d{1,5}$/.test(formula))roll={result:Number(formula),detail:"",mode,target:null};
+  else roll=diceExpression(formula,mode);
+  if(!roll)return null;
+  const detail=[roll.detail,modifier?t("flatModifier")+" "+formulaModifier(modifier):""].filter(Boolean).join(" · ");
+  return {...roll,detail,result:String(Math.max(0,Number(roll.result)+modifier))};
 }
 function rollDescription(row) {
   return row.label==="deathRoll"?deathDescription(row):woundDescription(row);
@@ -1192,7 +1323,7 @@ function displayRoll(row,extra="",controls="") {
   modalForm(t(row.label),resultBox(row)+extra+controls,()=>{},"","done");
 }
 
-function rollCheck(key) {
+function rollCheck(key,weapon) {
   const c=current, panic=key==="panic", rest=key==="restRoll";
   const choices=key==="statRoll"?attributes.slice(0,4):key==="saveRoll"?attributes.slice(4):null;
   const selector=choices?`<fieldset class="roll-options"><legend>${t(key)}</legend>
@@ -1202,16 +1333,18 @@ function rollCheck(key) {
   const manual=!c?number(panic?"stress":"target",panic?2:30,0,panic?STRESS_LIMIT:999):"";
   const skillSelect=c&&!panic&&!rest?`<label>${t("skillBonus")}<select name="skill">${option("","noSkill")}
     ${c.skills.map(id=>option(id,bi(skills[id].name)+" +"+skills[id].bonus)).join("")}</select></label>`:"";
-  modalForm(t(key),rollCharacterHeading(c)+selector+manual+
+  modalForm(weapon?t("weaponAttack")+" · "+itemName(weapon):t(key),rollCharacterHeading(c)+selector+manual+
+    (weapon?weaponNotes(weapon)+number("flatModifier",0,-99999,99999):"")+
     (rating!==undefined&&rating!==null?`<p>${t(panic?"stress":"target")} · ${rating}</p>`:"")+
     (rest?`<p class="muted">${t("restBased")}</p>`:"")+skillSelect+rollMode(),async data=>{
     const checkedKey=data.get("checkKey")||key;
     const base=choices&&c?c.stats[checkedKey]:rating;
     const skillKey=data.get("skill");
     const skill=own(skills,skillKey)?skillKey:"";
-    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0);
+    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0)+Number(data.get("flatModifier")||0);
     const row=makeCheck(checkedKey,target,data.get("mode"));
     row.skill=skill;
+    if(weapon)row.detail=[itemName(weapon),row.detail].filter(Boolean).join(" · ");
     const failed=["failure","criticalFailure"].includes(row.outcome);
     const extra=rest&&c?`<p>${t("restChange")} · ${stressAfter(row,c)-c.stress}</p>`:
       (c&&failed?`<p>${t(c.stress<STRESS_LIMIT?"addStress":"overflow")}</p>`:"");
@@ -1225,32 +1358,37 @@ function rollCheck(key) {
 function getDamageOptions(c) {
   const gear=c?.gear.flatMap(item=>{
     const formula=item.damageFormula||damageByItem[item.key];
-    return formula?[{id:item.id,key:item.key,name:itemName(item),formula}]:[];
+    return formula?[{id:item.id,key:item.key,name:itemName(item),formula,item}]:[];
   })||[];
   const presets=["revolver","frag"].filter(key=>!gear.some(item=>item.key===key))
     .map(key=>({id:key,name:t(key)+" · "+t("standardExample"),formula:damageByItem[key]}));
   return [...gear,...presets,{id:"unarmed",name:t("unarmed"),formula:"str/10"}];
 }
-function damageRoll() {
+function damageRoll(weaponId="") {
   const c=current, variants=getDamageOptions(c);
   modalForm(t("damageRoll"),rollCharacterHeading(c)+`<label>${t("rollWeapon")}<select name="weapon">
-    ${variants.map(v=>option(v.id,v.name+" ("+(v.formula==="str/10"?t("strength")+"/10":v.formula)+")")).join("")}
+    ${variants.map(v=>option(v.id,v.name+" ("+(v.formula==="str/10"?t("strength")+"/10":v.formula)+")",weaponId)).join("")}
     ${option("custom","customFormula")}</select></label>
+    <div id="damage-weapon-notes"></div>${number("flatModifier",0,-99999,99999)}
     <div id="custom-damage" hidden>${input("damageFormula","1d10","text","maxlength=40")}</div>
     ${c?"":`<div id="unarmed-strength" hidden>${number("strength",30,0,999)}</div>`}`+rollMode(),async data=>{
     const choice=data.get("weapon"), selected=variants.find(v=>v.id===choice);
     const formula=choice==="custom"?String(data.get("damageFormula")).trim():selected.formula;
-    const row=damageValue(formula,c?.stats.strength??n(data.get("strength"),0,999),data.get("mode"));
+    const row=damageValue(formula,c?.stats.strength??n(data.get("strength"),0,999),data.get("mode"),Number(data.get("flatModifier")));
     if(!row){formError("invalidDice");return false;}
     row.label=choice==="unarmed"?"unarmed":selected?.name||"damageRoll";
     await recordRoll(row,c);
     displayRoll(row);
     return false;
   },"","roll");
-  modal.querySelector("[name=weapon]").addEventListener("change",event=>{
-    $("#custom-damage").hidden=event.target.value!=="custom";
-    if(!c)$("#unarmed-strength").hidden=event.target.value!=="unarmed";
-  });
+  const picker=modal.querySelector("[name=weapon]");
+  const update=()=>{
+    $("#custom-damage").hidden=picker.value!=="custom";
+    if(!c)$("#unarmed-strength").hidden=picker.value!=="unarmed";
+    $("#damage-weapon-notes").innerHTML=weaponNotes(variants.find(value=>value.id===picker.value)?.item);
+  };
+  picker.addEventListener("change",update);
+  update();
 }
 function woundRoll() {
   const c=current;
@@ -1465,6 +1603,7 @@ function characterPdfSections(c) {
       return itemName(item)+" ×"+item.qty+(item.ammo?" · "+t("ammo")+" "+item.ammo:"")+(formula?" · "+t("damage")+" "+formula:"")+
         (item.desc?"\n"+item.desc:"");
     })},
+    {title:t("questPatches"),lines:(c.questPatches||[]).map(patch=>[patch.name,patch.desc].filter(Boolean).join(" · "))},
     {title:t("conditions"),lines:c.conditions?[c.conditions]:[]},
     {title:t("training"),lines:c.training?[c.training]:[]},
     {title:t("notes"),lines:[...values([["trinket",c.trinket||(c.trinketPair?bi(c.trinketPair):"")],
@@ -1698,7 +1837,8 @@ const guide = [
     "«Ручное создание». Впишите итоговые числа из готового листа или бросьте кости сами и внесите результаты с учётом класса. Приложение вводит характеристики и спасброски с нуля и не добавляет классовые поправки повторно. Если сочетание введённых чисел недостижимо на старте для этого класса, подтвердите «Использовать нестандартные значения». Это позволяет перенести опытного персонажа или использовать правила вашей группы.|Custom creation. Enter final values from a sheet, or roll your own dice and enter the class-adjusted results. Stats and Saves start at zero and the app does not apply class modifiers again. If the combination could not be rolled at creation for that class, confirm Use custom values. This lets you move over an experienced character or use your group's house rules.",
     "Распределять общий запас очков в Mothership 1e не нужно. Для Силы, Скорости, Интеллекта и Боя бросьте по 2d10 + 25 (27–45 до поправок). Для Рассудка, Страха и Тела бросьте по 2d10 + 10 (12–30 до поправок). Складывайте числа на двух десятигранниках. После бросков примените поправки класса.|Mothership 1e has no shared pool of points to allocate. Roll 2d10 + 25 separately for Strength, Speed, Intellect, and Combat (27–45 before modifiers). Roll 2d10 + 10 separately for Sanity, Fear, and Body (12–30 before modifiers). Add the two dice together and then apply class modifiers.",
     "Потолок зависит от класса и показателя. Например, у Морпеха Бой может достигнуть 55. У Андроида Интеллект может достигнуть 65, если штраф −10 назначен другой характеристике, а Страх может быть от 72 до 90. Поэтому 80 в Страхе Андроида допустимо, но 80 во всех характеристиках выходят за пределы стартовых бросков.|The maximum depends on the class and score. For example, a Marine can reach 55 Combat. An Android can reach 65 Intellect if the −10 penalty goes to another Stat, and can start with a Fear Save between 72 and 90. A Fear Save of 80 is valid for an Android, but 80 in every Stat is outside the starting rolls.",
-    "В «Стартовых навыках» отметьте нужные навыки. В «Стартовом комплекте» выберите предмет и нажмите «Добавить». Кнопками «−» и «+» меняйте количество, а «×» убирает позицию. Здесь же можно выбрать нашивку и безделушку. Кредиты при этом не списываются.|In Starting skills, select the skills you want. In Starter inventory, pick an item and select Add. Use − and + to change quantity or × to remove the item. Choose a patch and trinket in the same section. Starting gear does not spend credits.",
+    "В форме создания блоки «Статус», «Характеристики», «Спасброски», «Стартовые навыки» и «Снаряжение» показывают стартовые правила. Перед сохранением приложение перечислит нестандартные значения и навыки без обязательных предшественников.|Character setup groups Status, Stats, Saves, Starting skills and Inventory with their starting rules. Before saving, the app lists custom values and skills with missing prerequisites.",
+    "В «Стартовых навыках» отметьте нужные навыки. В «Стартовом комплекте» выберите предмет и нажмите «Добавить». Кнопками «−» и «+» меняйте количество, а «×» убирает позицию. Здесь же можно выбрать нашивку и безделушку или вписать свои. Кредиты при этом не списываются.|In Starting skills, select the skills you want. In Starter inventory, pick an item and select Add. Use − and + to change quantity or × to remove the item. Choose or enter your own patch and trinket in the same section. Starting gear does not spend credits.",
     "В ручном и пошаговом режимах пустое поле «Текущий стресс» сохраняется как 0. Минимальный стресс вводится отдельно. «Перебросить» в пошаговом режиме обновляет характеристики и сохраняет имя, стресс, выбранные навыки, комплект и портрет.|In custom and guided creation, leaving Current Stress blank saves it as 0. Minimum Stress is a separate field. Reroll in guided creation refreshes stats while keeping the name, Stress, selected skills, gear, and portrait.",
     "«Быстрая генерация» сразу создаёт лист со случайными именем и классом. Начальный текущий стресс равен 0. Изменить параметры и снаряжение можно в готовом листе.|Quick generate immediately creates a sheet with a random name and class. Current Stress starts at 0. You can change the stats and gear on the completed sheet."
   ],"https://www.tuesdayknightgames.com/pages/mothership-resources-downloads"],
@@ -1741,6 +1881,11 @@ const guide = [
   ["Оформление|Appearance",[
     "В «Настройки → Оформление» выберите тёмную, светлую, системную или свою тему. Откройте «Настроить оформление», чтобы изменить цвет фона, карточек и акцента. В предпросмотре можно проверить результат или вернуть цвета по умолчанию.|In Settings → Appearance, choose Dark, Light, System, or Custom. Open Customize appearance to change background, card, and accent colors. Use the preview to check the result or reset the colors.",
     "Через «Выбрать картинку» загрузите фон до 32 МБ в поддерживаемом устройством формате. Настройте видимость изображения. «Пипетка с картинки» берёт цвет из предпросмотра, а «Подобрать цвета» предлагает палитру. На поддерживаемых устройствах доступна и «Пипетка с экрана». Нажмите «Сохранить», чтобы применить изменения.|Use Choose image to load a wallpaper up to 32 MB in a format your device supports. Adjust image visibility. Pick from image samples a preview color, and Match colors to image suggests a palette. Pick from screen is available on supported devices. Select Save to apply changes."
+  ]],
+  ["Нашивки за квесты и туман войны|Quest patches and fog of war",[
+    "В режиме гейм-мастера откройте «Нашивки за квесты», создайте нашивку и выберите персонажей для выдачи. Для другого устройства передайте код нашивки. Игрок вставляет его в блоке нашивок на своём листе.|In Game Master mode, open Quest patches, create a patch and choose which characters receive it. For another device, share the patch code. The player pastes it in the quest patch section of their sheet.",
+    "На карте включите туман войны и откройте исследованные клетки. Выбранный жетон можно скрыть отдельно. Код карты содержит открытые участки и видимые жетоны. После изменений отправьте новый код.|Enable fog of war and reveal explored cells. Hide individual tokens separately. The map code contains revealed areas and visible tokens. Share a new code after making changes.",
+    "В наборе кубиков поправка ±N применяется один раз к сумме. Оружие хранит свою формулу урона и особые эффекты. В атаке и уроне можно указать собственную поправку и режим броска.|In a dice pool, the modifier applies once to the total. Weapons store their own damage formula and special effects. Attack and damage dialogs let you choose a situational modifier and roll mode."
   ]],
   ["Автосохранение, JSON и PDF|Autosave, JSON, and PDF",[
     "Рабочие листы хранятся на устройстве. Счётчики, навыки и результаты бросков сохраняются сразу. Для окон редактирования и записей журнала нажмите «Сохранить». В браузерной версии данные привязаны к текущему профилю браузера.|Working sheets are stored on your device. Counters, skills, and rolls save immediately. Select Save in editors and for journal notes. Browser data is tied to the current browser profile.",
@@ -2510,7 +2655,8 @@ function gmTableCards(tables,custom=false) {
 }
 
 function renderGm() {
-  main.innerHTML=`<section class="hero"><h1>${t("gmTitle")}</h1><p>${t("gmIntro")}</p>
+  if(gmSection==="quest"){showQuestPatches();return;}
+  main.innerHTML=gmSections()+`<section class="hero"><h1>${t("gmTitle")}</h1><p>${t("gmIntro")}</p>
     <div class="actions">${button("gmScene","gmScene","","primary")}${button("gmTerrain","gmTerrain")}
     ${button("gmCharacter","gmCharacter")}${button("gmAddTable","gmEditTable")}</div></section>
     ${panel("gmResult",'<div id="gm-current" tabindex="-1" aria-live="polite"></div>')}
@@ -3192,12 +3338,18 @@ function startingGearMarkup(c) {
     </div>
     <ul class="starter-items" data-starter-items></ul>
     <div class="grid">${["trinket","patch"].map(key=>`<label>${t(key)}<select name="starter-${key}">
-      ${option("","noStarterSignature")}${signature[key].map((pair,index)=>
+      ${option("","noStarterSignature")}${option("custom","starterCustom",c[key]?"custom":"")}${signature[key].map((pair,index)=>
         option(String(index),bi(pair),String(signature[key].indexOf(c[key+"Pair"])))).join("")}
-    </select></label>`).join("")}</div></details>`;
+    </select></label>`).join("")}</div>
+    <div class="grid">${["trinket","patch"].map(key=>`<div data-starter-custom="${key}" ${c[key]?"":"hidden"}>${input(key,c[key],"text","maxlength=240")}</div>`).join("")}</div></details>`;
 }
 
 function connectStartingGear(editor,c) {
+  for(const select of editor.querySelectorAll("select[name^=starter-]")){
+    const key=select.name.slice(8);
+    const field=editor.querySelector(`[data-starter-custom="${key}"]`);
+    select.addEventListener("change",()=>{field.hidden=select.value!=="custom";});
+  }
   const catalog=editor.querySelector("[data-starter-catalog]");
   const list=editor.querySelector("[data-starter-items]");
   const summary=editor.querySelector("[data-gear-count]");
@@ -3240,8 +3392,241 @@ function assignStartingGear(character,gear,data) {
   character.armor=gear.reduce((rating,item)=>Math.max(rating,items[item.key]?.[5]||0),0);
   for(const key of ["trinket","patch"]){
     const selected=data.get("starter-"+key);
-    character[key+"Pair"]=selected?signature[key][Number(selected)]||"":"";
+    character[key+"Pair"]=selected&&selected!=="custom"?signature[key][Number(selected)]||"":"";
+    character[key]=selected==="custom"?str(data.get(key),240).trim():"";
   }
+}
+Object.assign(words,{
+  guidedModeHelp:"Кости и поправки класса. Проверьте лист перед сохранением.|Roll and apply class modifiers. Review before saving.",
+  manualModeHelp:"Перенесите лист или введите результаты своих бросков.|Copy a sheet or enter your own rolls.",
+  quickModeHelp:"Создайте готового персонажа случайного класса.|Create a ready-to-play character with a random class.",
+  startingStatsRule:"Сила, Скорость, Интеллект и Бой: по 2d10 + 25, затем поправки класса.|Strength, Speed, Intellect and Combat: 2d10 + 25 each, then class modifiers.",
+  startingSavesRule:"Рассудок, Страх и Тело: по 2d10 + 10, затем поправки класса.|Sanity, Fear and Body: 2d10 + 10 each, then class modifiers.",
+  startingStatsIssue:"Вне стартовых значений класса: {0}.|Outside the class’s starting ranges: {0}.",
+  startingHealthRule:"Стартовое здоровье: 1d10 + 10 (11–20).|Starting Health: 1d10 + 10 (11–20).",
+  startingWoundsRule:"Максимум ран этого класса: {0}.|This class’s starting maximum Wounds: {0}.",
+  startingCreditsRule:"Стартовые кредиты: 2d10 × 10 (20–200).|Starting credits: 2d10 × 10 (20–200).",
+  startingGearRule:"Можно оставить предложенный комплект или собрать его по договорённости с ведущим.|Keep the suggested loadout or customize it with your Game Master.",
+  startingSkillsIssue:"Набор навыков не соответствует стартовому выбору этого класса.|The skill selection differs from this class’s starting allowance.",
+  startingPrerequisitesIssue:"Нужен предшествующий навык: {0}.|Missing a prerequisite for: {0}.",
+  startingOutliers:"Нестандартные стартовые параметры|Custom starting values",
+  startingSkills_marine:"Военная подготовка и Атлетика. Дополнительно один навык эксперта или два навыка знатока.|Military Training and Athletics. Add one Expert or two Trained skills.",
+  startingSkills_android:"Лингвистика, Компьютеры и Математика. Дополнительно один навык эксперта или два навыка знатока.|Linguistics, Computers and Mathematics. Add one Expert or two Trained skills.",
+  startingSkills_teamster:"Промышленное оборудование и Невесомость. Дополнительно один навык знатока и один навык эксперта.|Industrial Equipment and Zero-G. Add one Trained and one Expert skill.",
+  startingSkills_scientist:"Один навык мастера, цепочка из навыка эксперта и навыка знатока к нему, плюс ещё один навык знатока.|One Master skill, its Expert and Trained prerequisite chain, plus one more Trained skill.",
+  starterCustom:"Своё|Custom"
+});
+
+
+Object.assign(words,{
+  flatModifier:"Поправка ±N|Modifier ±N", damageBuilder:"Конструктор формулы|Formula builder",
+  applyFormula:"Подставить формулу|Use formula", diceSides:"Тип кости|Die type", diceCount:"Кол-во костей|Die count",
+  weaponClass:"Класс оружия|Weapon class", weaponPrimary:"Основное|Primary", weaponSecondary:"Дополнительное|Secondary",
+  weaponType:"Категория оружия|Weapon category", weaponMagazine:"Ёмкость магазина|Magazine capacity",
+  weaponLoaded:"Патроны в магазине|Rounds loaded", weaponSize:"Размер в инвентаре|Inventory size",
+  weaponRange:"Дистанция|Range", weaponWound:"Тип ранения|Wound type", weaponSlots:"Слоты|Slots",
+  weaponAttachments:"Установленные модули и эффекты|Attachments and effects",
+  weaponSpecial:"Особые свойства|Special properties", weaponAttack:"Атака|Attack",
+  wrongMagazine:"Патронов в магазине больше его ёмкости.|Rounds loaded exceed magazine capacity."
+});
+
+const weaponClasses=["weaponPrimary","weaponSecondary"];
+function weaponDetails(item) {
+  return {
+    weaponClass:weaponClasses.includes(item.weaponClass)?item.weaponClass:"",
+    weaponType:str(item.weaponType,80),weaponRange:str(item.weaponRange,80),weaponSize:str(item.weaponSize,80),
+    weaponWound:str(item.weaponWound,80),weaponSlots:str(item.weaponSlots,160),
+    weaponMagazine:n(item.weaponMagazine,0,999999999),
+    weaponLoaded:n(item.weaponLoaded,0,n(item.weaponMagazine,0,999999999)),
+    weaponAttachments:str(item.weaponAttachments,1500),weaponSpecial:str(item.weaponSpecial,1500)
+  };
+}
+function inventoryNumber(key,value) {
+  return input(key,formatCredits(value),"text",
+    'data-inventory-number inputmode="numeric" pattern="[0-9]{1,3}(,[0-9]{3}){0,2}" required');
+}
+function readInventoryNumber(data,key) {
+  return n(String(data.get(key)??"").replace(/,/g,""));
+}
+function formulaModifier(offset) {
+  return offset>0?"+"+offset:offset<0?String(offset):"";
+}
+function poolFormula(data) {
+  const groups=poolDice.flatMap(sides=>{
+    const count=Number(data.get("d"+sides));
+    return count>0?[`${count}d${sides}`]:[];
+  });
+  return groups.length?groups.join("+")+formulaModifier(Number(data.get("flatModifier"))):"";
+}
+function weaponFields(item) {
+  const weapon=weaponDetails(item);
+  return `<details class="weapon-fields" ${weapon.weaponClass||item.damageFormula?"open":""}><summary>${t("weapon")}</summary>
+    <div class="grid"><label>${t("weaponClass")}<select name="weaponClass">${option("","noStarterSignature")}
+    ${weaponClasses.map(key=>option(key,key,weapon.weaponClass)).join("")}</select></label>
+    ${["weaponType","weaponSize","weaponRange","weaponWound","weaponSlots"].map(key=>input(key,weapon[key],"text","maxlength=160")).join("")}
+    ${inventoryNumber("weaponMagazine",weapon.weaponMagazine)}${inventoryNumber("weaponLoaded",weapon.weaponLoaded)}</div>
+    ${textarea("weaponSpecial",weapon.weaponSpecial)}${textarea("weaponAttachments",weapon.weaponAttachments)}</details>`;
+}
+function damageBuilderMarkup() {
+  return `<details><summary>${t("damageBuilder")}</summary><div class="grid">
+    ${number("diceCount",1,1,100)}<label>${t("diceSides")}<select name="diceSides">${poolDice.map(sides=>option(""+sides,"d"+sides,"10")).join("")}</select></label>
+    ${number("flatModifier",0,-99999,99999)}</div><output data-formula-preview></output>
+    <button type="button" data-apply-damage>${t("applyFormula")}</button></details>`;
+}
+function connectDamageBuilder(form) {
+  const {diceCount,diceSides,flatModifier,damageFormula}=form.elements;
+  const preview=form.querySelector("[data-formula-preview]");
+  const formula=()=>`${diceCount.value}d${diceSides.value}${formulaModifier(Number(flatModifier.value))}`;
+  const update=()=>{preview.textContent=formula();};
+  for(const field of [diceCount,diceSides,flatModifier])field.addEventListener("input",update);
+  form.querySelector("[data-apply-damage]").onclick=()=>{
+    if(!diceCount.reportValidity()||!flatModifier.reportValidity())return;
+    damageFormula.value=formula();damageFormula.focus();
+  };
+  update();
+}
+function weaponNotes(item) {
+  if(!item)return "";
+  return ["weaponClass","weaponType","weaponRange","weaponSize","weaponWound","weaponSlots",
+    "weaponSpecial","weaponAttachments"].filter(key=>item[key]).map(key=>
+    `<div><b>${t(key)}</b> · ${esc(key==="weaponClass"?t(item[key]):item[key])}</div>`).join("");
+}
+
+
+Object.assign(words,{
+  questPatches:"Нашивки за квесты|Quest patches", questPatchCreate:"Новая нашивка|New patch",
+  questPatchAward:"Выдать экипажу|Award to crew", questPatchShare:"Код нашивки|Patch code",
+  questPatchImport:"Получить по коду|Import patch code", questPatchImage:"Изображение нашивки|Patch image",
+  questPatchEmpty:"Нашивки ещё не добавлены.|No patches yet.",
+  questPatchNoCrew:"Сначала создайте персонажей в экипаже.|Create crew characters first.",
+  questPatchChoose:"Выберите хотя бы одного персонажа.|Select at least one character.",
+  questPatchInvalid:"Этот код нашивки не распознан.|This patch code is invalid.",
+  questPatchHelp:"Выдайте нашивку персонажам на этом устройстве или передайте её код игроку.|Award the patch to characters on this device or give its code to a player."
+});
+let gmSection="tools";
+let patchDb;
+function openPatchDb() {
+  patchDb??=new Promise((resolve,reject)=>{
+    const request=indexedDB.open("flight-ledger-quest-patches",1);
+    request.onupgradeneeded=()=>request.result.createObjectStore("patches",{keyPath:"id"});
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+  return patchDb;
+}
+async function questPatchIO(method,value) {
+  const base=await openPatchDb();
+  return new Promise((resolve,reject)=>{
+    const tx=base.transaction("patches",method==="put"?"readwrite":"readonly");
+    const request=value===undefined?tx.objectStore("patches")[method]():tx.objectStore("patches")[method](value);
+    tx.oncomplete=()=>resolve(request.result);
+    tx.onabort=()=>reject(tx.error);
+    tx.onerror=()=>reject(tx.error);
+  });
+}
+function normalizeQuestPatches(list) {
+  if(!Array.isArray(list))return [];
+  const found=new Map();
+  for(const entry of list){
+    if(!entry||typeof entry.id!=="string"||!/^[a-z0-9-]{16,64}$/i.test(entry.id))continue;
+    const name=str(entry.name,100).trim(),desc=str(entry.desc,1200);
+    if(name&&!found.has(entry.id))found.set(entry.id,{id:entry.id,name,desc,
+      image:validImage(entry.image)&&entry.image.length<=160000?entry.image:""});
+  }
+  return [...found.values()];
+}
+function questPatchTile(patch) {
+  return `<article class="quest-patch">${patch.image?`<img alt="" src="${esc(patch.image)}">`:""}
+    <div><h3>${esc(patch.name)}</h3><p>${esc(patch.desc)}</p></div></article>`;
+}
+function questPatchProfile(c) {
+  const patches=c.questPatches||[];
+  return `<details class="panel quest-patch-panel" ${patches.length?"open":""}>
+    <summary>${t("questPatches")} · ${patches.length}</summary>
+    <div class="quest-patch-list">${patches.map(questPatchTile).join("")}</div>
+    ${button("questPatchImport","questPatchImport")}</details>`;
+}
+function gmSections() {
+  return `<div class="tabs">${button("gmTitle","gmSection","tools","",`aria-pressed="${gmSection==="tools"}"`)}
+    ${button("questPatches","gmSection","quest","",`aria-pressed="${gmSection==="quest"}"`)}</div>`;
+}
+function showQuestPatches() {
+  main.innerHTML=gmSections()+`<section class="panel"><h1>${t("questPatches")}</h1>
+    <p>${t("questPatchHelp")}</p>${button("questPatchCreate","questPatchCreate","","primary")}
+    <div id="quest-library" class="quest-patch-list" aria-live="polite"></div></section>`;
+  const target=$("#quest-library");
+  questPatchIO("getAll").then(patches=>{
+    if(!target.isConnected)return;
+    target.innerHTML=patches.map(patch=>`<div>${questPatchTile(patch)}<div class="actions">
+      ${button("questPatchAward","questPatchAward",patch.id)}${button("questPatchShare","questPatchShare",patch.id)}</div></div>`).join("")
+      ||`<p>${t("questPatchEmpty")}</p>`;
+  }).catch(report);
+}
+function editQuestPatch() {
+  modalForm(t("questPatchCreate"),`${input("name","","text","required maxlength=100")}
+    ${textarea("desc","")}<label>${t("questPatchImage")}<input type="file" name="patchImage"
+      accept="image/png,image/jpeg,image/gif,image/webp,image/avif"></label>`,async data=>{
+    const name=String(data.get("name")).trim();
+    if(!name){formError("questPatchInvalid");return false;}
+    let image="";
+    const file=data.get("patchImage");
+    if(file?.size){
+      try {image=await imageData(file,192,true);}
+      catch {formError("mapImageError");return false;}
+    }
+    await questPatchIO("put",{id:uuid(),name,desc:str(data.get("desc"),1200).trim(),image});
+    showQuestPatches();
+  });
+}
+function addAward(c,patch) {
+  if((c.questPatches||[]).some(entry=>entry.id===patch.id))return false;
+  c.questPatches=[...(c.questPatches||[]),patch];
+  return true;
+}
+async function selectPatchRecipients(id) {
+  const patch=await questPatchIO("get",id);
+  if(!patch)return;
+  const crew=(await readAllRecords("listing")).filter(c=>c.controller!=="gm");
+  if(!crew.length){notify("questPatchNoCrew");return;}
+  modalForm(t("questPatchAward"),questPatchTile(patch)+`<div class="grid">${crew.map(c=>
+    `<label class="check"><input type="checkbox" name="recipient" value="${esc(c.id)}"><span>${esc(nameOf(c))}</span></label>`).join("")}</div>`,async data=>{
+    const ids=data.getAll("recipient");
+    if(!ids.length){formError("questPatchChoose");return false;}
+    const task=characterWrites.then(async()=>{
+      const changes=[];
+      for(const id of ids){
+        const c=await readRecord("crew",id);
+        if(c&&c.controller!=="gm"&&addAward(c,patch)){
+          c.updated=Date.now();
+          changes.push(c);
+        }
+      }
+      if(changes.length)await writeRecords(changes);
+      changes.forEach(c=>{if(c.id===current?.id)current=c;});
+    });
+    characterWrites=task.catch(()=>{});
+    await task;
+    notify("saved");
+  },"","questPatchAward");
+}
+async function shareQuestPatch(id) {
+  const patch=await questPatchIO("get",id);
+  if(!patch)return;
+  const code=JSON.stringify({format:"flight-ledger-quest-patch",version:1,patch});
+  modalForm(t("questPatchShare"),`<textarea spellcheck="false" rows="5" readonly aria-label="${t("questPatchShare")}">${esc(code)}</textarea>`,
+    async()=>{await download("flight-ledger-quest-patch.txt",code,"text/plain");},"","downloadCode");
+}
+function importQuestPatch() {
+  modalForm(t("questPatchImport"),`<label>${t("questPatchShare")}<textarea name="patchCode" rows="5" required maxlength="200000" spellcheck="false"></textarea></label>`,async data=>{
+    let patch;
+    try {
+      const parsed=JSON.parse(data.get("patchCode"));
+      if(parsed.format==="flight-ledger-quest-patch"&&parsed.version===1)[patch]=normalizeQuestPatches([parsed.patch]);
+    } catch {}
+    if(!patch){formError("questPatchInvalid");return false;}
+    await changeCharacter(c=>addAward(c,patch));
+    notify("saved");
+  },"","questPatchImport");
 }
 
 
@@ -3339,34 +3724,37 @@ function setupCharacter(custom=false) {
 function readManualStats(data) {
   return Object.fromEntries(attributes.map(key=>[key,n(data.get(key),0,999)]));
 }
-function connectManualStats(form,role) {
-  const notice=form.querySelector("#custom-stats-warning");
-  const confirm=form.elements.confirmCustomStats;
-  const update=()=>{
-    const outside=!fitsStartingStats(role,readManualStats(new FormData(form)));
-    notice.hidden=!outside;
-    confirm.required=outside;
-    if(!outside)confirm.checked=false;
-  };
-  form.addEventListener("input",event=>{
-    if(attributes.includes(event.target.name))update();
-  });
-  update();
+function creationIssues(role,data,custom) {
+  const values=custom?startingStatIssues(role,readManualStats(data)):[];
+  const issues=values.length?[fillMessage("startingStatsIssue",values.map(t).join(", "))]:[];
+  const health=Number(data.get("maxHealth")), credits=readCredits(data);
+  if(health<11||health>20)issues.push(t("startingHealthRule"));
+  if(Number(data.get("maxWounds"))!==classes[role].wounds)issues.push(fillMessage("startingWoundsRule",classes[role].wounds));
+  if(credits<20||credits>200||credits%10)issues.push(t("startingCreditsRule"));
+  const selected=data.getAll("startingSkill");
+  if(!matchesStartingSkills(role,selected))issues.push(t("startingSkillsIssue"));
+  const missing=missingSkillPrerequisites(selected);
+  if(missing.length)issues.push(fillMessage("startingPrerequisitesIssue",missing.map(key=>bi(skills[key].name)).join(", ")));
+  return issues;
 }
 function reviewCharacter(c,custom,currentStress="") {
-  const statsMarkup=attributes.map(key=>custom?number(key,c.stats[key],0,999):input(key,c.stats[key],"number","readonly")).join("");
+  const group=(key,content)=>`<fieldset class="creation-section"><legend>${t(key)}</legend>${content}</fieldset>`;
+  const scoreFields=keys=>`<div class="grid">${keys.map(key=>custom?number(key,c.stats[key],0,999):input(key,c.stats[key],"number","readonly")).join("")}</div>`;
   const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
-    ${nameField(c.name)}<div class="grid">${demographicFields(c)}</div>
-    <p class="muted">${t(custom?"manualHelp":"startingRollHelp")}</p><div class="grid">${statsMarkup}</div>
-    ${custom?`<div id="custom-stats-warning" hidden><p id="custom-stats-help" class="muted">${t("customStatsWarning")}</p>
-      <label class="portrait-toggle"><input type="checkbox" name="confirmCustomStats" aria-describedby="custom-stats-help">${t("confirmCustomStats")}</label></div>`:""}
-    <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${creditInput(c.credits)}${stressFields(c,currentStress)}</div>
+    ${group("details",`${nameField(c.name)}<div class="grid">${demographicFields(c)}</div>
+      <label class="portrait-toggle"><input type="checkbox" name="makePortrait" aria-controls="creation-portrait" ${c.appearance?"checked":""}>${t("portraitCreate")}</label>
+      <div id="creation-portrait" hidden></div>`)}
+    ${group("status",`<p class="muted">${t("startingHealthRule")} ${fillMessage("startingWoundsRule",classes[c.role].wounds)}</p>
+      <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${stressFields(c,currentStress)}</div>`)}
+    ${group("stats",`<p class="muted">${t(custom?"manualHelp":"startingRollHelp")} ${t("startingStatsRule")}</p>${scoreFields(coreStats)}`)}
+    ${group("saves",`<p class="muted">${t("startingSavesRule")}</p>${scoreFields(attributes.slice(4))}`)}
     <details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
-    <p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>${skillChecklist(c,true)}</details>
-    ${startingGearMarkup(c)}
-    <label class="portrait-toggle"><input type="checkbox" name="makePortrait" aria-controls="creation-portrait" ${c.appearance?"checked":""}>${t("portraitCreate")}</label>
-    <div id="creation-portrait" hidden></div>`;
+    <p class="muted">${t("startingSkills_"+c.role)} ${t("skillsHelp")}</p>${skillChecklist(c,true)}</details>
+    ${group("gear",`<p class="muted">${t("startingCreditsRule")} ${t("startingGearRule")}</p>${creditInput(c.credits)}${startingGearMarkup(c)}`)}
+    <div id="custom-stats-warning" hidden><p><strong>${t("startingOutliers")}</strong></p><ul id="custom-stats-help"></ul>
+      <label class="portrait-toggle"><input type="checkbox" name="confirmCustomStats" aria-describedby="custom-stats-help">${t("confirmCustomStats")}</label></div>`;
   modalForm(t("setup"),formBody,async data=>{
+    if(creationIssues(c.role,data,custom).length&&!data.has("confirmCustomStats")){formError("startingOutliers");return false;}
     try {Object.assign(c,readDraftPortrait());}
     catch {formError("portraitError");return false;}
     c.name=String(data.get("name")).trim();
@@ -3381,13 +3769,26 @@ function reviewCharacter(c,custom,currentStress="") {
     await openNew(c);
   },custom?"":button("reroll","reroll","","",`data-role="${c.role}"`),"create");
   const form=modal.querySelector("form");
-  if(custom) connectManualStats(form,c.role);
+
   readDraftPortrait=connectCreationPortrait(form,c);
   connectStartingGear(form.querySelector(".starting-gear"),c);
-  const skillsPanel=form.querySelector(".starting-skills");
-  skillsPanel.addEventListener("change",()=>{
-    skillsPanel.querySelector("[data-skill-count]").textContent=skillsPanel.querySelectorAll("input:checked").length;
+  const warning=form.querySelector("#custom-stats-warning");
+  const confirm=form.elements.confirmCustomStats;
+  const refreshIssues=()=>{
+    const data=new FormData(form), issues=creationIssues(c.role,data,custom);
+    warning.hidden=issues.length===0;
+    confirm.required=issues.length>0;
+    warning.querySelector("ul").innerHTML=issues.map(issue=>`<li>${esc(issue)}</li>`).join("");
+    form.querySelector("[data-skill-count]").textContent=data.getAll("startingSkill").length;
+    if(!issues.length)confirm.checked=false;
+  };
+  form.addEventListener("input",event=>{
+    if(attributes.includes(event.target.name)||["credits","maxHealth","maxWounds","startingSkill"].includes(event.target.name)) {
+      confirm.checked=false;
+      refreshIssues();
+    }
   });
+  refreshIssues();
   for(const field of modal.querySelectorAll('input[type="number"][required], input[name="credits"]')) {
     field.addEventListener("focus",()=>{
       if(field.value!=="0")return;
@@ -3483,18 +3884,23 @@ function editItem(id) {
   const item=current.gear.find(value=>value.id===id)||newItem();
   const existing=Boolean(id);
   modalForm(t("item"),`${input("name",existing?itemName(item):"","text","required maxlength=120")}
-    <div class="grid">${number("quantity",item.qty,1)}${number("ammo",item.ammo)}${number("price",item.price)}</div>
+    <div class="grid">${inventoryNumber("quantity",item.qty)}${inventoryNumber("ammo",item.ammo)}${inventoryNumber("price",item.price)}</div>
     ${input("damageFormula",item.damageFormula||damageByItem[item.key]||"","text","maxlength=40")}
+    ${damageBuilderMarkup()}${weaponFields(item)}
     <label>${t("notes")}<textarea name="desc" maxlength="4000">${esc(item.desc)}</textarea></label>`,
     async data=>{
       const damageFormula=String(data.get("damageFormula")).trim();
       if(damageFormula&&!damageValue(damageFormula,30,"normal")){formError("invalidDice");return false;}
+      const weaponMagazine=readInventoryNumber(data,"weaponMagazine"),weaponLoaded=readInventoryNumber(data,"weaponLoaded");
+      if(weaponLoaded>weaponMagazine){formError("wrongMagazine");return false;}
+      const weapon=weaponDetails({...Object.fromEntries(data),weaponMagazine,weaponLoaded});
       await changeCharacter(record=>{
-      const updated={...item,damageFormula,name:String(data.get("name")).trim(),desc:String(data.get("desc")).trim(),qty:n(data.get("quantity"),1),
-        ammo:n(data.get("ammo")),price:n(data.get("price"))};
+      const updated={...item,...weapon,damageFormula,name:String(data.get("name")).trim(),desc:String(data.get("desc")).trim(),qty:Math.max(1,readInventoryNumber(data,"quantity")),
+        ammo:readInventoryNumber(data,"ammo"),price:readInventoryNumber(data,"price")};
       if(item.key&&updated.name===itemName(item)) updated.name=item.name;
       record.gear=existing?record.gear.map(value=>value.id===id?updated:value):[...record.gear,updated];
     });},existing?button("remove","deleteItem",id,"danger"):"");
+  connectDamageBuilder(modal.querySelector("form"));
 }
 function moveVitals(operation) {
   modalForm(t(operation),number("amount",1,1,9999),async data=>{
@@ -3531,6 +3937,7 @@ function printCharacter() {
   ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
   <h2>${t("skills")}</h2><p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
   ${c.gear.map(item=>`<p>${esc(itemName(item))} ×${item.qty}${item.ammo?" · "+t("ammo")+" "+item.ammo:""}</p>`).join("")}
+  ${(c.questPatches||[]).map(patch=>line("questPatches",[patch.name,patch.desc].filter(Boolean).join(" · "))).join("")}
   ${line("conditions",c.conditions)}${line("training",c.training)}${line("trinket",c.trinket||(c.trinketPair?bi(c.trinketPair):""))}
   ${line("patch",c.patch||(c.patchPair?bi(c.patchPair):""))}${line("notes",c.notes)}`;
   window.print();
@@ -3567,8 +3974,8 @@ async function decodeMapCode(input) {
 }
 let activeMapCode="";
 async function shareCode() {
-  activeMapCode=await makeMapCode(map);
-  modalForm(t("share"),`<p>${t("shareHelp")}</p><textarea id="map-code" aria-label="${t("share")}" rows="5" spellcheck="false" readonly>${activeMapCode}</textarea>
+  activeMapCode=await makeMapCode(await playerMapSnapshot(map));
+  modalForm(t("share"),`<p>${t("shareHelp")} ${map.fog||map.tokens.some(token=>token.hidden)?t("fogPlayerCode"):""}</p><textarea id="map-code" aria-label="${t("share")}" rows="5" spellcheck="false" readonly>${activeMapCode}</textarea>
     <div class="actions">${button("copyCode","copyCode","","primary")}${button("downloadCode","downloadCode")}</div>`,()=>{},"","done");
 }
 function joinCode() {
@@ -3763,6 +4170,17 @@ async function handleAction(event) {
       case "next": if(nextPage){crewPage.push(nextPage);await loadCrew();}break;
       case "tab": tab=value;renderProfile();break;
       case "check": rollCheck(value);break;
+      case "weaponAttack": {
+        const weapon=current?.gear.find(item=>item.id===value);
+        if(weapon)rollCheck("combat",weapon);
+        break;
+      }
+      case "weaponDamage": if(current?.gear.some(item=>item.id===value))damageRoll(value);break;
+      case "gmSection": if(appMode==="gm"){gmSection=value;renderGm();}break;
+      case "questPatchCreate": if(appMode==="gm")editQuestPatch();break;
+      case "questPatchAward": if(appMode==="gm")await selectPatchRecipients(value);break;
+      case "questPatchShare": if(appMode==="gm")await shareQuestPatch(value);break;
+      case "questPatchImport": if(mainView==="profile"&&current)importQuestPatch();break;
       case "rollType": routeRoll(value);break;
       case "rollCharacter": await pickRollCharacter();break;
       case "markDead":
@@ -3831,7 +4249,16 @@ async function handleAction(event) {
         const board=structuredClone(map);board.tokens=board.tokens.filter(token=>token.id!==selectedToken);
         selectedToken="";await updateMap(board);break;
       }
-      case "brush": brush=value;drawMap();break;
+      case "brush": if(!fogBrush(value)||appMode==="gm"){brush=value;drawMap();}break;
+      case "mapFog": if(map&&appMode==="gm"){
+        brush=value==="close"?"fogReveal":"";
+        await updateMap({...map,fog:value==="open"?allFogCells(map):{}});
+        break;
+      }else break;
+      case "mapTokenVisibility": if(map&&appMode==="gm"){
+        await updateMap({...map,tokens:map.tokens.map(token=>token.id===value?{...token,hidden:!token.hidden}:token)});
+        break;
+      }else break;
       case "mapZoom": mapZoom=value==="fit"?1:clamp(mapZoom+Number(value)*.25,.5,3);drawMap();break;
       case "mapImage": {
         const boardId=map.id;
@@ -3880,7 +4307,8 @@ document.addEventListener("change",async event=>{
 });
 document.addEventListener("input",event=>{
   const el=event.target;
-  if(el.name==="credits")formatCreditField(el);
+  if(el.name==="credits"||el.hasAttribute("data-inventory-number"))formatCreditField(el);
+  if(el.form?.id==="dice-pool-form")$("#dice-pool-preview").textContent=poolFormula(new FormData(el.form));
   if(el.id==="crew-search"){
     search=el.value;crewPage=[null];listRequest++;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadCrew,140);
@@ -3905,7 +4333,7 @@ main.addEventListener("submit",async event=>{
     message.hidden=total>0&&total<=100;
     if(!message.hidden){message.textContent=t(total?"tooManyDice":"emptyPool");return;}
     const formulaForm=$("#dice-form");
-    formulaForm.elements.expression.value=groups.filter(({count})=>count>0).map(({sides,count})=>`${count}d${sides}`).join("+");
+    formulaForm.elements.expression.value=poolFormula(data);
     formulaForm.requestSubmit();
     return;
   }

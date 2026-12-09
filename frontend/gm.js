@@ -93,7 +93,8 @@ function gmTableCards(tables,custom=false) {
 }
 
 function renderGm() {
-  main.innerHTML=`<section class="hero"><h1>${t("gmTitle")}</h1><p>${t("gmIntro")}</p>
+  if(gmSection==="quest"){showQuestPatches();return;}
+  main.innerHTML=gmSections()+`<section class="hero"><h1>${t("gmTitle")}</h1><p>${t("gmIntro")}</p>
     <div class="actions">${button("gmScene","gmScene","","primary")}${button("gmTerrain","gmTerrain")}
     ${button("gmCharacter","gmCharacter")}${button("gmAddTable","gmEditTable")}</div></section>
     ${panel("gmResult",'<div id="gm-current" tabindex="-1" aria-live="polite"></div>')}

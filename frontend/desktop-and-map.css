@@ -139,3 +139,22 @@ button,summary,h2,h3{overflow-wrap:anywhere}
   .side nav button{font-size:.82rem}
 }
 @media(min-width:761px) and (max-height:500px){.side{position:static;height:auto}.locale{margin-top:0}}
+
+.creation-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:12px}
+.creation-modes button{width:100%;height:auto;min-height:44px}
+.creation-modes p{font-size:.875rem;line-height:1.35;margin:.45rem 0 0}
+.creation-section{border:1px solid var(--line);border-radius:8px;min-width:0;margin:0;padding:12px;display:grid;gap:8px}
+.creation-section legend{font-weight:700;padding:0 6px}
+.creation-section p{margin:0}
+.weapon-fields .grid{margin-block:8px}
+#damage-weapon-notes{white-space:pre-wrap;overflow-wrap:anywhere}
+.quest-patch-panel{margin-bottom:12px}
+.quest-patch-list{display:grid;gap:12px;margin:12px 0}
+.quest-patch{display:flex;align-items:flex-start;gap:12px;overflow-wrap:anywhere}
+.quest-patch h3,.quest-patch p{margin:0}
+.quest-patch p{white-space:pre-wrap}
+.quest-patch img{width:54px;height:54px;object-fit:cover;border-radius:8px}
+.map-fog{z-index:2}
+.fog-cell{background:#151c20;opacity:1}
+.gm-fog .fog-cell{opacity:.55}
+.map-token.token-concealed{opacity:.55;border-style:dashed}

@@ -67,3 +67,18 @@ const items = {
   rad:["Таблетки от радиации (5 шт.)|Radiation pills (5 pack)","supply",200,"Средство от радиоактивного облучения.|Medication for radiation exposure."]
 };
 const signature = {trinket:["Ключ от списанного шаттла|Key to a decommissioned shuttle","Неисправный датчик кислорода|Broken oxygen gauge","Кассета с шумом прибоя|Cassette of ocean sounds","Стекло от старого визора|Glass from an old visor"],patch:["Сборочная бригада 12|Assembly crew 12","Проверено в вакууме|Vacuum tested","Последняя смена|Last shift","Дальний рейс|Long haul"]};
+
+signature.trinket.push(
+  "Жетон без номера|Unnumbered claim token","Слепок неизвестного ключа|Cast of an unknown key",
+  "Пустая ампула с подписью|Signed empty vial","Кольцо из обмотки кабеля|Ring made from wire sleeving",
+  "Тепловой снимок пустой койки|Thermal image of an empty bunk","Шахматный конь из реголита|Regolith chess knight",
+  "Детский браслет с орбиты|Child's orbital wristband","Сувенирный билет на последний рейс|Souvenir ticket for the last flight",
+  "Магнит с шахты № 6|Magnet from mine No. 6","Герметичный конверт из обсерватории|Sealed observatory envelope",
+  "Бусина из манометра|Bead from a pressure gauge","Пломба списанного грузового отсека|Decommissioned cargo seal");
+signature.patch.push(
+  "Вернулись своим ходом|Made it back under our own power","Не открывать изнутри|Do not open from inside",
+  "Трижды на орбите|Three times in orbit","Смена закончится на рассвете|Shift ends at dawn",
+  "Экипаж спасательного буя|Rescue beacon crew","Станция на связи|Station on the line",
+  "План Б на обратной стороне|Plan B on the reverse","Груз без получателя|Cargo without a consignee",
+  "Ветераны холодного дока|Cold dock veterans","Синяя смена|Blue shift",
+  "Карантин пройден|Cleared quarantine","Снаружи тише|Quieter outside");
