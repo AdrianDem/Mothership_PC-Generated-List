@@ -108,7 +108,7 @@ function renderSettings() {
     button(label,"theme",value,"",`aria-pressed="${theme===value}"`)).join("");
   main.innerHTML=`<section class="hero"><h1>${t("settings")}</h1></section>
     <div class="settings-grid">${panel("updates",`<p>${t("settingsVersion")} <b>${esc(document.documentElement.dataset.version)}</b></p>
-      <div class="actions">${button("checkUpdates","checkUpdates","","primary")}</div>`)}
+      ${stableUpdateVersion?`<p>${t("updateLatestStable")} <b>${esc(stableUpdateVersion)}</b></p>`:""}<div class="actions">${button("checkUpdates","checkUpdates","","primary")}</div>`)}
     ${panel("appMode",`<p class="muted">${t("gmEnableHelp")}</p><div class="actions">${modeButtons()}</div>`)}
     ${panel("display",`<div class="actions">${themeButtons}</div><div class="actions">${button("editPalette","editPalette")}</div>`)}
     ${panel("settingsStorage",`<div id="character-folder-settings"></div>`)}</div>`;

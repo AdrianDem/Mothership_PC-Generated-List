@@ -70,6 +70,7 @@ function report(error) { console.error(error); notify("storageError"); }
 
 function render({top=false}={}) {
   document.documentElement.lang=language;
+  refreshUpdateNotice();
   applyTheme();
   $("#mobile-menu-label").textContent=t("mobileMenu");
   menuClose.textContent=t("closeMobileMenu");

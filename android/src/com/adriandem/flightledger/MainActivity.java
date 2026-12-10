@@ -42,6 +42,7 @@ public final class MainActivity extends Activity {
     private static final int SAVE_FILE = 2;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ReleaseUpdates updater = new ReleaseUpdates(this);
     private WebView web;
     private WebMessagePort nativePort;
     private ValueCallback<Uri[]> filePicker;
@@ -188,6 +189,18 @@ public final class MainActivity extends Activity {
                 case "stable_release_location":
                     findStableRelease(port, id);
                     return;
+                case "native_update_choices":
+                    updater.choices(port,id);
+                    return;
+                case "download_native_update":
+                    updater.download(port,id,args.getString("version"));
+                    return;
+                case "cancel_native_update":
+                    updater.cancel();
+                    break;
+                case "install_native_update":
+                    reply(port,id,updater.install(args.getString("version")),null);
+                    return;
                 default:
                     throw new IllegalArgumentException("Unknown native command");
             }
@@ -289,7 +302,7 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private static void reply(WebMessagePort port, int id, Object result, String failure) {
+    static void reply(WebMessagePort port, int id, Object result, String failure) {
         try {
             JSONObject response = new JSONObject().put("id", id).put("result", result);
             if (failure != null) response.put("error", failure);
@@ -297,6 +310,13 @@ public final class MainActivity extends Activity {
         } catch (JSONException | IllegalStateException ignored) {
             // The page can reload or close while an export is in progress.
         }
+    }
+
+    static void updateProgress(WebMessagePort port,int id,long received,long total) {
+        try {
+            JSONObject progress=new JSONObject().put("received",received).put("total",Math.max(0,total));
+            port.postMessage(new WebMessage(new JSONObject().put("id",id).put("progress",progress).toString()));
+        } catch (JSONException | IllegalStateException ignored) {}
     }
 
     @Override public void onBackPressed() {
