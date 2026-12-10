@@ -4,6 +4,7 @@ RequestExecutionLevel highest
 SetCompressor /SOLID lzma
 
 !include MUI2.nsh
+!include FileFunc.nsh
 !include "install-location.nsh"
 
 !define PRODUCT "Flight Ledger"
@@ -12,14 +13,17 @@ SetCompressor /SOLID lzma
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT}"
 !define INSTALL_KEY "Software\${PUBLISHER}\${PRODUCT}"
 
-Name "${PRODUCT} ${BETA_VERSION}"
+!ifndef DISPLAY_VERSION
+!define DISPLAY_VERSION "${BETA_VERSION}"
+!endif
+Name "${PRODUCT} ${DISPLAY_VERSION}"
 OutFile "${OUTPUT_FILE}"
 InstallDir "${FLIGHT_LEDGER_INSTALL_DIR}"
 VIProductVersion "${BETA_VERSION}"
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "FileDescription" "${PRODUCT} Setup"
-VIAddVersionKey "ProductVersion" "${BETA_VERSION}"
-VIAddVersionKey "FileVersion" "${BETA_VERSION}"
+VIAddVersionKey "ProductVersion" "${DISPLAY_VERSION}"
+VIAddVersionKey "FileVersion" "${DISPLAY_VERSION}"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 AdrianDem"
 
@@ -28,8 +32,10 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 AdrianDem"
 !define MUI_UNICON "..\icons\icon.ico"
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchFlightLedger
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -39,6 +45,28 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 AdrianDem"
 Function LaunchFlightLedger
   ; Explorer opens the application in the desktop user's shell session.
   ExecShell "open" "$WINDIR\explorer.exe" '$\"$INSTDIR\${APP}$\"'
+FunctionEnd
+
+Var PassiveMode
+
+Function .onInit
+  ${GetOptions} $CMDLINE "/P" $0
+  IfErrors +3 0
+    StrCpy $PassiveMode 1
+    SetAutoClose true
+FunctionEnd
+
+Function SkipIfPassive
+  StrCmp $PassiveMode 1 0 +2
+    Abort
+FunctionEnd
+
+Function .onInstSuccess
+  StrCmp $PassiveMode 1 0 done
+  ${GetOptions} $CMDLINE "/R" $0
+  IfErrors done
+  Call LaunchFlightLedger
+  done:
 FunctionEnd
 
 Section

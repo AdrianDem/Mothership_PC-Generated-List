@@ -472,6 +472,7 @@ async function handleAction(event) {
       case "nav": setMobileMenu(false);mainView=value;if(value==="crew")crewPage=[null];render({top:true});break;
       case "locale": setMobileMenu(false);language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
       case "checkUpdates": await checkUpdates();break;
+      case "dismissUpdateNotice": $("#update-notice").hidden=true;break;
       case "theme": selectTheme(value);break;
       case "editPalette": await editPalette();break;
       case "resetPalette": resetPalettePreview();break;
@@ -730,3 +731,4 @@ main.addEventListener("submit",async event=>{
 });
 render();
 showFirstRunTutorial();
+void checkStartupUpdate();

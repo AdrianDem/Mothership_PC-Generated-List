@@ -10,6 +10,7 @@ const nativePortReady=new Promise(resolve=>{
       const response=JSON.parse(data);
       const request=nativeRequests.get(response.id);
       if(!request)return;
+      if(response.progress){request.onProgress?.onmessage?.(response.progress);return;}
       nativeRequests.delete(response.id);
       clearTimeout(request.abort);
       if(response.error)request.reject(new Error(response.error));else request.resolve(response.result);
@@ -31,8 +32,9 @@ async function nativeInvoke(command,args) {
       nativeRequests.delete(id);
       reject(new Error("Native request timed out"));
     },300000);
-    nativeRequests.set(id,{resolve,reject,abort});
-    try {nativePort.postMessage(JSON.stringify({id,command,args}));}
+    const {onProgress,...parameters}=args;
+    nativeRequests.set(id,{resolve,reject,abort,onProgress});
+    try {nativePort.postMessage(JSON.stringify({id,command,args:parameters}));}
     catch(error){nativeRequests.delete(id);clearTimeout(abort);reject(error);}
   });
 }

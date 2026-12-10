@@ -1,6 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod character_folder;
+mod updater;
+
+use updater::{cancel_native_update, download_native_update, install_native_update, native_update_choices};
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use std::time::Duration;
@@ -76,7 +79,7 @@ fn open_reference(app: AppHandle, url: String) -> Result<(), String> {
     let github_release = destination.host_str() == Some("github.com")
         && destination.path().strip_prefix(RELEASE_PATH)
             .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with("/download/app-v")
-                || suffix.strip_prefix("/tag/app-v").is_some_and(is_stable_version));
+                || suffix.strip_prefix("/tag/app-v").is_some_and(is_release_version));
     let allowed = github_release || matches!(
         destination.host_str(),
         Some("www.tuesdayknightgames.com" | "www.mothershiprpg.ru")
@@ -94,9 +97,9 @@ fn open_reference(app: AppHandle, url: String) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-fn is_stable_version(value: &str) -> bool {
+fn is_release_version(value: &str) -> bool {
     let parts: Vec<_> = value.split('.').collect();
-    parts.len() == 3 && parts.iter().all(|part|
+    (3..=4).contains(&parts.len()) && parts.iter().all(|part|
         (1..=8).contains(&part.len()) && part.bytes().all(|digit| digit.is_ascii_digit()))
 }
 
@@ -108,6 +111,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             save_export,
             stable_release_location,
+            native_update_choices,
+            install_native_update,
+            download_native_update,
+            cancel_native_update,
             copy_map_code,
             open_reference,
             character_folder::character_folder,
