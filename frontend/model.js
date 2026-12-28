@@ -16,6 +16,9 @@ const n = (value,min=0,max=999999999) => clamp(Math.floor(Number(value)||0),min,
 const stressFloor = character => Math.min(character.stress,character.minStress);
 const own = (obj,key) => typeof key === "string" && Object.hasOwn(obj,key);
 const characterGenders={female:"genderFemale",male:"genderMale",nonbinary:"genderNonbinary"};
+const pronounPresets={male:"Он / его|He / him",female:"Она / её|She / her",nonbinary:"Они / их|They / them"};
+const normalizePronounPreset=value=>own(pronounPresets,value)?value:"";
+const characterPronouns=c=>normalizePronounPreset(c.pronounPreset)?bi(pronounPresets[c.pronounPreset]):c.pronouns||"";
 const normalizeGender=value=>own(characterGenders,value)?value:"";
 function normalizeAge(value) {
   if(typeof value==="string")value=value.trim()?Number(value):null;
@@ -28,19 +31,23 @@ const uuid = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(ne
 const newItem = (key="",qty=1) => ({id:uuid(),key,name:"",desc:"",qty,ammo:items[key]?.[4]||0,price:items[key]?.[2]??0});
 const itemName = item => item.name || (own(items,item.key) ? bi(items[item.key][0]) : t("unnamed"));
 const nameOf = c => c.name || (c.generatedName ? bi(c.generatedName) : t("unnamed"));
-const givenNames=["Ада|Ada","Ника|Nika","Мина|Mina","Исак|Isak","Инес|Ines","Лео|Leo","Рэй|Ray","Сэм|Sam",
-  "Кира|Kira","Морган|Morgan","Лина|Lina","Ноа|Noa","Юн|Yun","Дара|Dara","Эллис|Ellis","Эмиль|Emil",
-  "Алекс|Alex","Робин|Robin","Мира|Mira","Иво|Ivo","Арин|Arin","Лус|Luz","Найл|Niall","Кай|Kai"];
+const givenNames={
+  female:["Ада|Ada","Ника|Nika","Мина|Mina","Инес|Ines","Кира|Kira","Лина|Lina","Дара|Dara","Мира|Mira",
+    "Лус|Luz","Эрика|Erika","Анна|Anna","Мэй|Mei","Амина|Amina","Селин|Celine","Рина|Rina","Фара|Farah","Элла|Ella","Юна|Yuna"],
+  male:["Исак|Isak","Лео|Leo","Эмиль|Emil","Иво|Ivo","Найл|Niall","Марко|Marco","Виктор|Viktor","Андре|Andre",
+    "Томас|Thomas","Матео|Mateo","Омар|Omar","Адам|Adam","Ахмед|Ahmed","Кэн|Ken","Диего|Diego","Орэн|Oren","Лиам|Liam","Антон|Anton"],
+  nonbinary:["Рэй|Ray","Сэм|Sam","Морган|Morgan","Ноа|Noa","Юн|Jun","Эллис|Ellis","Алекс|Alex","Робин|Robin","Арин|Arin",
+    "Кай|Kai","Рен|Ren","Джей|Jay","Ким|Kim","Эйвери|Avery","Лин|Lin","Скай|Sky"]
+};
 const familyNames=["Чен|Chen","Рейес|Reyes","Восс|Voss","Чо|Cho","Сото|Soto","Накамура|Nakamura","Окафор|Okafor","Вега|Vega",
   "Новак|Novak","Бек|Beck","Сингх|Singh","Хаддад|Haddad","Мартен|Martin","Квон|Kwon","Дюран|Durand","Сильва|Silva",
   "Волков|Volkov","Ибраим|Ibrahim","Коваль|Koval","Росси|Rossi","Грей|Gray","Салазар|Salazar","Парк|Park","Сато|Sato"];
-function generateName(previous="") {
-  let pair;
-  do {
-    const [ruFirst,enFirst]=pick(givenNames).split("|"), [ruLast,enLast]=pick(familyNames).split("|");
-    pair=ruFirst+" "+ruLast+"|"+enFirst+" "+enLast;
-  } while(bi(pair)===previous);
-  return pair;
+function generateName(previous="",gender="") {
+  const given=givenNames[gender]??givenNames.nonbinary;
+  const [ruFirst,enFirst]=pick(given).split("|");
+  const matchesPrevious=pair=>`${language==="ru"?ruFirst:enFirst} ${bi(pair)}`===previous;
+  const [ruLast,enLast]=pick(familyNames.filter(pair=>!matchesPrevious(pair))).split("|");
+  return `${ruFirst} ${ruLast}|${enFirst} ${enLast}`;
 }
 
 const skillPrerequisites={
@@ -103,7 +110,7 @@ function draftCharacter(role, boost, custom=false) {
   const health = custom ? 10 : 10+die(10);
   return {id:uuid(),updated:Date.now(),name:"",generatedName:"",portrait:"",age:null,gender:"",role,status:"active",stats,health,maxHealth:health,
     wounds:0,maxWounds:cls.wounds,stress:0,minStress:2,armor:custom ? 0 : items[cls.gear[0]][5],credits:custom ? 0 : two()*10,score:0,
-    pronouns:"",player:"",notes:"",conditions:"",training:"",trinket:"",patch:"",trinketPair:custom?"":pick(signature.trinket),
+    pronouns:"",honorific:"",implants:[],player:"",notes:"",conditions:"",training:"",trinket:"",patch:"",trinketPair:custom?"":pick(signature.trinket),
     patchPair:custom?"":pick(signature.patch),skills:custom ? [] : startingSkills(role),
     gear:custom ? [] : cls.gear.map(key => newItem(key,key==="stim"?5:key==="patchkit"?3:1)),history:[]};
 }
@@ -112,10 +119,11 @@ function normalize(v) {
   if (!v || typeof v !== "object" || !own(classes,v.role) || !v.stats || typeof v.stats !== "object") throw Error("record");
   const c = {id:uuid(),updated:Date.now(),role:v.role,status:statuses.includes(v.status)?v.status:"active"};
   if(v.controller==="gm")c.controller="gm";
-  for (const key of ["name","player","pronouns","generatedName","trinket","patch","trinketPair","patchPair"]) c[key]=str(v[key],240);
+  for (const key of ["name","player","pronouns","honorific","generatedName","trinket","patch","trinketPair","patchPair"]) c[key]=str(v[key],240);
   for (const key of ["notes","conditions","training"]) c[key]=str(v[key]);
   c.age=normalizeAge(v.age);
   c.gender=normalizeGender(v.gender);
+  c.pronounPreset=normalizePronounPreset(v.pronounPreset);
   c.portrait = /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(v.portrait||"") ? str(v.portrait,250000) : "";
   const appearance=c.portrait&&normalizeAppearance(v.appearance);
   if(appearance)c.appearance=appearance;
@@ -127,6 +135,7 @@ function normalize(v) {
   c.minStress=n(v.minStress??2,0,STRESS_LIMIT);
   c.stress=n(v.stress??c.minStress,0,STRESS_LIMIT);
   for (const key of ["armor","credits","score"]) c[key]=n(v[key]);
+  c.implants=normalizeImplants(v.implants);
   c.questPatches=normalizeQuestPatches(v.questPatches);
   c.skills=Array.isArray(v.skills) ? [...new Set(v.skills.filter(key=>own(skills,key)))] : [];
   c.gear=Array.isArray(v.gear) ? v.gear.filter(item=>item&&typeof item==="object").map(item=>({

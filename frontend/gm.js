@@ -94,6 +94,8 @@ function gmTableCards(tables,custom=false) {
 
 function renderGm() {
   if(gmSection==="quest"){showQuestPatches();return;}
+  if(gmSection==="bestiary"){showBestiary();return;}
+  if(gmSection==="loot"){showGmLoot();return;}
   main.innerHTML=gmSections()+`<section class="hero"><h1>${t("gmTitle")}</h1><p>${t("gmIntro")}</p>
     <div class="actions">${button("gmScene","gmScene","","primary")}${button("gmTerrain","gmTerrain")}
     ${button("gmCharacter","gmCharacter")}${button("gmAddTable","gmEditTable")}</div></section>

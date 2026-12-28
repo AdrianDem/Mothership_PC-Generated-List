@@ -7,7 +7,7 @@ Object.assign(words,{
   armorHelp:"Максимумы меняются в настройках листа.|Edit maximum values in character details.",
   mobileMenu:"Меню|Menu", closeMobileMenu:"Закрыть меню|Close menu",
   introDesktop:"Создавайте персонажей Mothership 1e и ведите их между игровыми сессиями. Данные хранятся на компьютере.|Create Mothership 1e characters and track them between sessions. Data is stored on this computer.",
-  age:"Возраст|Age", gender:"Пол|Gender", genderUnspecified:"Не указан|Unspecified",
+  honorific:"Обращение или звание|Title or rank",age:"Возраст|Age", gender:"Пол|Gender", genderUnspecified:"Не указан|Unspecified",
   genderFemale:"Женский|Female", genderMale:"Мужской|Male", genderNonbinary:"Небинарный|Nonbinary"
 });
 const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -103,7 +103,9 @@ function renderCrew() {
   loadCrew();
 }
 function avatar(c,big=false) {
-  return `<span class="avatar ${big?"large":""}" aria-hidden="true">${c.portrait?`<img alt="" src="${esc(c.portrait)}">`:esc(nameOf(c).trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]??"").join("").toUpperCase())}</span>`;
+  const badges=big&&c.portrait&&!c.appearance?["eye","arm"].filter(kind=>
+    c.implants?.some(item=>item.kind===kind)).map(kind=>`<i title="${t(implantKinds[kind])}">${kind==="eye"?"◉":"⚙"}</i>`).join(""):"";
+  return `<span class="avatar ${big?"large":""}" aria-hidden="true">${c.portrait?`<img alt="" src="${esc(c.portrait)}">`:esc(nameOf(c).trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]??"").join("").toUpperCase())}${badges?`<span class="avatar-implants">${badges}</span>`:""}</span>`;
 }
 async function loadCrew() {
   const area=$("#crew-results");
@@ -138,14 +140,15 @@ function counter(c,key,suffix="") {
 
 function renderProfile() {
   const c=current;
-  const identity=[Number.isInteger(c.age)?`${t("age")} · ${c.age}`:"",characterGenderLabel(c),c.pronouns].filter(Boolean).join(" · ");
+  const identity=[Number.isInteger(c.age)?`${t("age")} · ${c.age}`:"",characterGenderLabel(c),characterPronouns(c)].filter(Boolean).join(" · ");
   main.innerHTML=`<div class="title-line">${button("← "+t("back"),"nav","crew")}<span class="eyebrow">${t("savedHere")}</span></div>
     <section class="hero"><div class="profile-head actions">${avatar(c,true)}
-  <div><p class="eyebrow">${bi(classes[c.role].name)} · ${t(c.status)}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</p><h1>${esc(nameOf(c))}</h1>${identity?`<p>${esc(identity)}</p>`:""}</div></div>
+  <div><p class="eyebrow">${bi(classes[c.role].name)} · ${t(c.status)}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</p><h1>${c.honorific?`<span class="character-honorific">${esc(c.honorific)}</span> `:""}${esc(nameOf(c))}</h1>${identity?`<p>${esc(identity)}</p>`:""}</div></div>
   <div class="actions">${button("edit","edit")}${button("export","export")}${button("downloadPdf","pdf","","primary")}${button("print","print")}${button("portraitCreate","editPortrait")}${button("portrait","portrait")}</div></section>
-    ${questPatchProfile(c)}<div class="tabs" aria-label="${t("sheet")}">${["sheet","gear","skills","journal"].map(key=>button(key,"tab",key,"",`aria-pressed="${key===tab}"`)).join("")}</div>`;
+    ${questPatchProfile(c)}<div class="tabs" aria-label="${t("sheet")}">${["sheet","gear","implants","skills","journal"].map(key=>button(key,"tab",key,"",`aria-pressed="${key===tab}"`)).join("")}</div>`;
   if(tab==="sheet") renderSheet(c);
   if(tab==="gear") renderGear(c);
+  if(tab==="implants") renderImplants(c);
   if(tab==="skills") renderSkills(c);
   if(tab==="journal") renderJournal(c);
 }

@@ -27,14 +27,18 @@ Object.assign(words,{
 const releaseRepository="AdrianDem/Mothership_PC-Generated-List";
 const releasePage=`https://github.com/${releaseRepository}/releases`;
 const latestReleaseApi=`https://api.github.com/repos/${releaseRepository}/releases/latest`;
-const stableTag=/^app-v(\d{1,8}\.\d{1,8}\.\d{1,8})$/;
+const releaseTag=/^app-v(\d{1,8}\.\d{1,8}\.\d{1,8}(?:\.\d{1,8})?)$/;
 
-function isNewerVersion(candidate,installed) {
-  const currentParts=installed.split(".").slice(0,3).map(Number);
-  const newParts=candidate.split(".").map(Number);
-  const different=newParts.findIndex((part,index)=>part!==currentParts[index]);
-  return different!==-1&&newParts[different]>currentParts[different];
+function compareReleaseVersions(first,second) {
+  const a=first.split(".").map(Number),b=second.split(".").map(Number);
+  for(let i=0;i<4;i++){
+    const difference=(a[i]??0)-(b[i]??0);
+    if(difference)return difference;
+  }
+  return 0;
 }
+
+const isNewerVersion=(candidate,installed)=>compareReleaseVersions(candidate,installed)>0;
 
 function releaseInstallers(assets,version,platform) {
   const windows=`flight-ledger_${version}_x64-setup.exe`;
@@ -64,15 +68,15 @@ async function findStableRelease() {
     const response=await fetch(latestReleaseApi,{credentials:"omit",redirect:"error",cache:"no-store",signal:request.signal});
     if(!response.ok)throw Error("GitHub release request failed");
     const release=await response.json();
-    const version=stableTag.exec(release?.tag_name)?.[1];
+    const version=releaseTag.exec(release?.tag_name)?.[1];
     if(!version||release.draft||release.prerelease||!Array.isArray(release.assets))throw Error("Invalid release");
     return {version,assets:release.assets};
   } catch(error) {
     if(typeof nativeInvoke!=="function")throw error;
     const location=await nativeInvoke("stable_release_location",{});
     const prefix=releasePage+"/tag/";
-    const version=typeof location==="string"&&location.startsWith(prefix)
-      ?stableTag.exec(location.slice(prefix.length))?.[1]:null;
+    const url=new URL(location,releasePage);
+    const version=url.href.startsWith(prefix)?releaseTag.exec(url.href.slice(prefix.length))?.[1]:null;
     if(!version)throw Error("Invalid stable release redirect");
     return {version,assets:null};
   } finally {
@@ -90,34 +94,45 @@ async function browserUpdateChoices() {
   });
   if(!response.ok)throw Error("Could not read release catalog");
   const releases=await response.json();
-  const links=new Map();
+  const choices=[];
   for(const release of releases) {
-    if(release.draft||!/^app-v\d+\.\d+\.\d+(?:\.\d+)?$/.test(release.tag_name))continue;
-    const tagged=release.tag_name.slice(5);
+    const tagged=releaseTag.exec(release.tag_name)?.[1];
+    if(release.draft||!tagged)continue;
     for(const asset of release.assets||[]) {
       if(asset.state!=="uploaded")continue;
       const version=asset.name==="Flight-Ledger.html"?tagged:
-        /^Flight-Ledger-(\d+\.\d+\.\d+\.\d+)\.html$/.exec(asset.name)?.[1];
+        /^Flight-Ledger-(\d+\.\d+\.\d+(?:\.\d+)?)\.html$/.exec(asset.name)?.[1];
       if(!version||!(version===tagged||version.split(".").slice(0,3).join(".")===tagged))continue;
-      links.set(version,`${releasePage}/download/${release.tag_name}/${encodeURIComponent(asset.name)}`);
+      choices.push({version,tag:release.tag_name,beta:Boolean(release.prerelease)||version!==tagged,
+        downloadUrl:`${releasePage}/download/${release.tag_name}/${encodeURIComponent(asset.name)}`});
     }
   }
-  return links;
+  return choices;
 }
 
-const betaRelease=version=>version.split(".").length===4;
 let stableUpdateVersion="";
 
-function releaseVersionPicker(versions,result,htmlLinks=null) {
-  const available=versions.filter(value=>/^\d{1,8}\.\d{1,8}\.\d{1,8}(?:\.\d{1,8})?$/.test(value));
-  let beta=!available.some(version=>!betaRelease(version)), phase="idle", cancelled=false;
+async function availableUpdates() {
+  const choices=nativeUpdater()?await nativeInvoke("native_update_choices",{}):await browserUpdateChoices();
+  const valid=choices.filter(choice=>releaseTag.test(choice?.tag)&&releaseTag.test("app-v"+choice.version));
+  valid.sort((a,b)=>compareReleaseVersions(b.version,a.version)||Number(a.beta)-Number(b.beta));
+  const byVersion=new Map();
+  for(const choice of valid){
+    if(!byVersion.has(choice.version))byVersion.set(choice.version,choice);
+  }
+  return [...byVersion.values()];
+}
+
+function releaseVersionPicker(available,result) {
+  const browser=!nativeUpdater();
+  let beta=!available.some(choice=>!choice.beta), phase="idle", cancelled=false;
   result.innerHTML=`<div class="actions update-channels" role="group" aria-label="${t("updateChannels")}">
     <button type="button" data-channel="stable">${t("updateStable")}</button>
     <button type="button" data-channel="beta">${t("updateBeta")}</button></div>
     <label>${t("updateVersionChoice")}<select id="update-version"></select></label>
     <div id="update-progress" hidden><progress max="100" aria-label="${t("updateInstalling")}"></progress><span></span></div>
     <p id="install-update-status" role="status"></p>
-    <div class="actions"><button type="button" class="primary" id="download-update" ${htmlLinks?"hidden":""}>${t("updateDownload")}</button>
+    <div class="actions"><button type="button" class="primary" id="download-update" ${browser?"hidden":""}>${t("updateDownload")}</button>
     <a class="button" id="download-html" target="_blank" rel="noopener noreferrer" hidden>${t("updateDownload")}</a>
     <button type="button" class="primary" id="install-update" hidden>${t("updateInstallNow")}</button>
     <button type="button" id="cancel-update" hidden>${t("cancel")}</button>
@@ -130,7 +145,7 @@ function releaseVersionPicker(versions,result,htmlLinks=null) {
   const channels=[...result.querySelectorAll("[data-channel]")];
   const close=modal.querySelector('[data-action="close"]');
   const idleMessage=()=>status.textContent=!select.value?t("updateNoReleases"):
-    select.value===document.documentElement.dataset.version?t("updateLatest"):htmlLinks?t("updateBrowserHelp"):"";
+    select.value===document.documentElement.dataset.version?t("updateLatest"):browser?t("updateBrowserHelp"):"";
   const refresh=()=>{
     const busy=phase==="downloading"||phase==="installing"||phase==="clearing";
     for(const channel of channels){
@@ -138,9 +153,10 @@ function releaseVersionPicker(versions,result,htmlLinks=null) {
       channel.setAttribute("aria-pressed",String((channel.dataset.channel==="beta")===beta));
     }
     select.disabled=busy||!select.value;
-    download.hidden=Boolean(htmlLinks)||phase==="ready"||phase==="installing";
-    htmlDownload.hidden=!htmlLinks||!select.value;
-    if(htmlLinks&&select.value)htmlDownload.href=htmlLinks.get(select.value);
+    download.hidden=browser||phase==="ready"||phase==="installing";
+    const selected=available.find(choice=>choice.version===select.value);
+    htmlDownload.hidden=!browser||!selected?.downloadUrl;
+    if(browser&&selected?.downloadUrl)htmlDownload.href=selected.downloadUrl;
     download.disabled=busy||!select.value;
     install.hidden=phase!=="ready"&&phase!=="installing";
     install.disabled=phase!=="ready";
@@ -148,16 +164,11 @@ function releaseVersionPicker(versions,result,htmlLinks=null) {
     close.disabled=busy;
     progress.hidden=phase!=="downloading";
     link.hidden=!select.value||busy;
-    if(select.value){
-      const assetUrl=htmlLinks?.get(select.value);
-      const assetTag=assetUrl?.split("/download/")[1]?.split("/")[0];
-      link.href=assetTag?`${releasePage}/tag/${assetTag}`:
-        betaRelease(select.value)?releasePage:`${releasePage}/tag/app-v${select.value}`;
-    }
+    if(selected)link.href=`${releasePage}/tag/${selected.tag}`;
   };
   const cancelNative=()=>nativeInvoke("cancel_native_update",{}).catch(error=>console.warn(error));
   const resetSelection=()=>{
-    select.innerHTML=available.filter(version=>betaRelease(version)===beta).map(version=>option(version,version)).join("")
+    select.innerHTML=available.filter(choice=>choice.beta===beta).map(({version})=>option(version,version)).join("")
       ||option("","updateChoose");
     idleMessage();refresh();
   };
@@ -254,8 +265,7 @@ function refreshUpdateNotice() {
 
 async function checkStartupUpdate() {
   try {
-    const versions=nativeUpdater()?await nativeInvoke("native_update_choices",{}):[...(await browserUpdateChoices()).keys()];
-    const latest=versions.find(version=>stableTag.test("app-v"+version));
+    const latest=(await availableUpdates()).find(choice=>!choice.beta)?.version;
     if(!latest)return;
     stableUpdateVersion=latest;
     if(isNewerVersion(latest,document.documentElement.dataset.version)) {
@@ -277,12 +287,7 @@ async function checkUpdates() {
   const result=modal.querySelector("#update-result");
   try {
     try {
-      if(nativeUpdater()){
-        releaseVersionPicker(await nativeInvoke("native_update_choices",{}),result);
-      }else{
-        const htmlLinks=await browserUpdateChoices();
-        releaseVersionPicker([...htmlLinks.keys()],result,htmlLinks);
-      }
+      releaseVersionPicker(await availableUpdates(),result);
       return;
     } catch(error) {
       console.warn("Could not list releases",error);

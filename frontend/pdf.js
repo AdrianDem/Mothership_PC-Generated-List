@@ -1,7 +1,7 @@
 function characterPdfSections(c) {
   const values=(rows)=>rows.filter(([,value])=>value!==""&&value!==undefined).map(([key,value])=>t(key)+" · "+value);
   return [
-    {title:t("details"),lines:values([["player",c.player],["pronouns",c.pronouns],["age",c.age??""],
+    {title:t("details"),lines:values([["player",c.player],["honorific",c.honorific],["pronouns",characterPronouns(c)],["age",c.age??""],
       ["gender",characterGenderLabel(c)],["score",c.score]])},
     {title:t("stats"),grid:values(attributes.slice(0,4).map(key=>[key,c.stats[key]]))},
     {title:t("saves"),grid:values(attributes.slice(4).map(key=>[key,c.stats[key]]))},
@@ -14,6 +14,7 @@ function characterPdfSections(c) {
       return itemName(item)+" ×"+item.qty+(item.ammo?" · "+t("ammo")+" "+item.ammo:"")+(formula?" · "+t("damage")+" "+formula:"")+
         (item.desc?"\n"+item.desc:"");
     })},
+    {title:t("implants"),lines:(c.implants??[]).map(implantSheetLine)},
     {title:t("questPatches"),lines:(c.questPatches||[]).map(patch=>[patch.name,patch.desc].filter(Boolean).join(" · "))},
     {title:t("conditions"),lines:c.conditions?[c.conditions]:[]},
     {title:t("training"),lines:c.training?[c.training]:[]},
