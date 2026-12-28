@@ -36,14 +36,14 @@ def add_tree(archive, directory):
 
 def build(args):
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-        raise SystemExit("VERSION must use major.minor.patch.")
-    major, minor, patch = (int(value) for value in version.split("."))
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[1-9][0-9]*)?", version):
+        raise SystemExit("Invalid VERSION.")
+    major, minor, patch = (int(value) for value in version.split(".")[:3])
     minimum_code = major * 1_000_000 + minor * 1_000 + patch
     code = int((ANDROID / "VERSION_CODE").read_text(encoding="utf-8").strip())
     frontend_check = ["--check"]
     if args.beta:
-        if not re.fullmatch(re.escape(version) + r"\.[1-9][0-9]*", args.beta):
+        if version.count(".") != 2 or not re.fullmatch(re.escape(version) + r"\.[1-9][0-9]*", args.beta):
             raise SystemExit("--beta must be VERSION followed by a positive build number.")
         version = args.beta
         code -= 1  # Reserve VERSION_CODE for the public APK, which must replace the beta.

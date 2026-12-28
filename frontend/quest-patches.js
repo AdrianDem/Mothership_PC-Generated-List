@@ -2,6 +2,7 @@ Object.assign(words,{
   questPatches:"Нашивки за квесты|Quest patches", questPatchCreate:"Новая нашивка|New patch",
   questPatchAward:"Выдать экипажу|Award to crew", questPatchShare:"Код нашивки|Patch code",
   questPatchImport:"Получить по коду|Import patch code", questPatchImage:"Изображение нашивки|Patch image",
+  questPatchViewImage:"Открыть изображение нашивки|Open patch image",questPatchCodeFile:"Загрузить код нашивки из TXT|Load a patch code from TXT",
   questPatchEmpty:"Нашивки ещё не добавлены.|No patches yet.",
   questPatchNoCrew:"Сначала создайте персонажей в экипаже.|Create crew characters first.",
   questPatchChoose:"Выберите хотя бы одного персонажа.|Select at least one character.",
@@ -41,7 +42,7 @@ function normalizeQuestPatches(list) {
   return [...found.values()];
 }
 function questPatchTile(patch) {
-  return `<article class="quest-patch">${patch.image?`<img alt="" src="${esc(patch.image)}">`:""}
+  return `<article class="quest-patch">${patch.image?`<button type="button" class="quest-patch-thumb" data-action="questPatchViewImage" aria-label="${t("questPatchViewImage")}"><img alt="" src="${esc(patch.image)}"></button>`:""}
     <div><h3>${esc(patch.name)}</h3><p>${esc(patch.desc)}</p></div></article>`;
 }
 function questPatchProfile(c) {
@@ -52,9 +53,10 @@ function questPatchProfile(c) {
     ${button("questPatchImport","questPatchImport")}</details>`;
 }
 function gmSections() {
-  return `<div class="tabs">${button("gmTitle","gmSection","tools","",`aria-pressed="${gmSection==="tools"}"`)}
-    ${button("questPatches","gmSection","quest","",`aria-pressed="${gmSection==="quest"}"`)}</div>`;
+  const sections=[["tools","gmTitle"],["bestiary","gmBestiary"],["loot","gmLoot"],["quest","questPatches"]];
+  return `<div class="tabs">${sections.map(([key,label])=>button(label,"gmSection",key,"",`aria-pressed="${gmSection===key}"`)).join("")}</div>`;
 }
+
 function showQuestPatches() {
   main.innerHTML=gmSections()+`<section class="panel"><h1>${t("questPatches")}</h1>
     <p>${t("questPatchHelp")}</p>${button("questPatchCreate","questPatchCreate","","primary")}
@@ -76,7 +78,12 @@ function editQuestPatch() {
     let image="";
     const file=data.get("patchImage");
     if(file?.size){
-      try {image=await imageData(file,192,true);}
+      try {
+        for(const size of [768,512,384,192]){
+          image=await imageData(file,size);
+          if(image.length<=160000)break;
+        }
+      }
       catch {formError("mapImageError");return false;}
     }
     await questPatchIO("put",{id:uuid(),name,desc:str(data.get("desc"),1200).trim(),image});
@@ -121,14 +128,48 @@ async function shareQuestPatch(id) {
   modalForm(t("questPatchShare"),`<textarea spellcheck="false" rows="5" readonly aria-label="${t("questPatchShare")}">${esc(code)}</textarea>`,
     async()=>{await download("flight-ledger-quest-patch.txt",code,"text/plain");},"","downloadCode");
 }
+function decodeQuestPatch(code) {
+  try {
+    const parsed=JSON.parse(code.replace(/^\uFEFF/u,""));
+    if(parsed?.format==="flight-ledger-quest-patch"&&parsed.version===1)return normalizeQuestPatches([parsed.patch])[0];
+  } catch {}
+  return null;
+}
+
+function viewQuestPatchImage(control) {
+  const thumbnail=control.querySelector("img");
+  if(!thumbnail||!validImage(thumbnail.src))return;
+  const preview=document.createElement("dialog");
+  preview.className="quest-patch-preview";
+  const name=control.closest(".quest-patch").querySelector("h3").textContent;
+  preview.setAttribute("aria-label",name);
+  const image=document.createElement("img");
+  image.src=thumbnail.src;
+  image.alt=name;
+  const actions=document.createElement("form");
+  actions.method="dialog";
+  const close=document.createElement("button");
+  close.textContent=t("done");
+  actions.append(close);
+  preview.append(image,actions);
+  preview.addEventListener("close",()=>preview.remove(),{once:true});
+  document.body.append(preview);
+  preview.showModal();
+}
+
 function importQuestPatch() {
-  modalForm(t("questPatchImport"),`<label>${t("questPatchShare")}<textarea name="patchCode" rows="5" required maxlength="200000" spellcheck="false"></textarea></label>`,async data=>{
-    let patch;
-    try {
-      const parsed=JSON.parse(data.get("patchCode"));
-      if(parsed.format==="flight-ledger-quest-patch"&&parsed.version===1)[patch]=normalizeQuestPatches([parsed.patch]);
-    } catch {}
+  const recipient=current.id;
+  modalForm(t("questPatchImport"),`<label>${t("questPatchShare")}<textarea name="patchCode" rows="5" maxlength="200000" spellcheck="false"></textarea></label>
+    <label>${t("questPatchCodeFile")}<input type="file" name="patchFile" accept=".txt,text/plain"></label>`,async data=>{
+    const file=data.get("patchFile");
+    let code=data.get("patchCode");
+    if(file?.size){
+      if(file.size>700000){formError("questPatchInvalid");return false;}
+      code=await file.text();
+    }
+    const patch=decodeQuestPatch(code);
     if(!patch){formError("questPatchInvalid");return false;}
+    if(current?.id!==recipient)return;
     await changeCharacter(c=>addAward(c,patch));
     notify("saved");
   },"","questPatchImport");

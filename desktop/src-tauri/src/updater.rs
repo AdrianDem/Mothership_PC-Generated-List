@@ -171,11 +171,18 @@ fn tag_links(html: &str) -> Vec<String> {
     }).collect()
 }
 
+#[derive(serde::Serialize)]
+pub struct ReleaseChoice {
+    version: String,
+    tag: String,
+    beta: bool,
+}
+
 #[tauri::command]
-pub async fn native_update_choices() -> Result<Vec<String>, String> {
+pub async fn native_update_choices() -> Result<Vec<ReleaseChoice>, String> {
     let http=client(7)?;
     let build=platform();
-    let mut versions=match release_json(&http,"?per_page=30").await {
+    let mut choices=match release_json(&http,"?per_page=30").await {
         Ok(releases) => {
             let mut found=Vec::new();
             for release in releases.as_array().ok_or("Invalid release list")? {
@@ -185,7 +192,10 @@ pub async fn native_update_choices() -> Result<Vec<String>, String> {
                 for asset in assets {
                     if asset["state"].as_str()!=Some("uploaded") {continue;}
                     if let Some(version)=asset["name"].as_str().and_then(|name|build.version(name)) {
-                        if belongs_to_tag(&version,release_tag) {found.push(version);}
+                        if belongs_to_tag(&version,release_tag) {
+                            let beta=release["prerelease"].as_bool().unwrap_or(true)||release_tag!=tag(&version);
+                            found.push(ReleaseChoice{version,tag:release_tag.to_owned(),beta});
+                        }
                     }
                 }
             }
@@ -193,12 +203,18 @@ pub async fn native_update_choices() -> Result<Vec<String>, String> {
         }
         Err(_) => {
             let page=get_text(&http,&format!("{GITHUB}{}",super::RELEASE_PATH),2*1024*1024).await?;
-            tag_links(&page)
+            let latest=super::stable_release_location().await.ok();
+            tag_links(&page).into_iter().map(|version|{
+                let release_tag=tag(&version);
+                let beta=version.matches('.').count()==3
+                    && !latest.as_deref().is_some_and(|url|url.ends_with(&format!("/tag/{release_tag}")));
+                ReleaseChoice{version,tag:release_tag,beta}
+            }).collect()
         }
     };
-    versions.sort_by_key(|version|std::cmp::Reverse(encoded_version(version)));
-    versions.dedup();
-    Ok(versions)
+    choices.sort_by_key(|choice|(std::cmp::Reverse(encoded_version(&choice.version)),choice.beta));
+    choices.dedup_by(|a,b|a.version==b.version);
+    Ok(choices)
 }
 
 fn page_digest(html: &str, release_tag: &str, asset: &str) -> Option<String> {
