@@ -9,7 +9,7 @@ license=('MIT')
 depends=('glibc' 'openssl' 'gtk3' 'webkit2gtk-4.1' 'hicolor-icon-theme' 'xdg-utils')
 makedepends=('git' 'rust' 'nodejs' 'npm')
 options=('!debug')
-source=("$pkgname::git+$url.git#tag=app-v$pkgver")
+source=("$pkgname::git+$url.git#commit=999eaab5dec3e0421f265e61440275598682c5f1")
 sha256sums=('SKIP')
 
 build() {
