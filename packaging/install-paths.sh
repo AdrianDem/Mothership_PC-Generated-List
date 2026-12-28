@@ -16,6 +16,7 @@ case "$platform" in
     dpkg-deb --raw-extract "${files[0]}" "$work_dir/package"
     (
       cd "$work_dir/package"
+      sed -i "s/^Version: .*/Version: $version/" DEBIAN/control
       destination="opt/LogovoChertil/Flight Ledger/flight-ledger"
       test -x usr/bin/flight-ledger
       mkdir -p "$(dirname "$destination")"

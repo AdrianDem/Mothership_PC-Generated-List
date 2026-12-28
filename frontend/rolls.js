@@ -121,23 +121,24 @@ function rollCheck(key,weapon) {
   const choices=key==="statRoll"?attributes.slice(0,4):key==="saveRoll"?attributes.slice(4):null;
   const selector=choices?`<fieldset class="roll-options"><legend>${t(key)}</legend>
     ${choices.map((stat,i)=>`<label class="roll-option"><input type="radio" name="checkKey" value="${stat}" ${i===0?"checked":""}>
-      <span>${t(stat)}${c?` <b>${c.stats[stat]}</b>`:""}</span></label>`).join("")}</fieldset>`:"";
-  const rating=c?(panic?c.stress:rest?restTarget(c):c.stats[key]):null;
+      <span>${t(stat)}${c?` <b>${(c.stats[stat]+implantRollBonus(c,stat))}</b>`:""}</span></label>`).join("")}</fieldset>`:"";
+  const rating=c?(panic?c.stress:rest?restTarget(c)+implantRollBonus(c,key):c.stats[key]===undefined?undefined:c.stats[key]+implantRollBonus(c,key)):null;
   const manual=!c?number(panic?"stress":"target",panic?2:30,0,panic?STRESS_LIMIT:999):"";
   const skillSelect=c&&!panic&&!rest?`<label>${t("skillBonus")}<select name="skill">${option("","noSkill")}
     ${c.skills.map(id=>option(id,bi(skills[id].name)+" +"+skills[id].bonus)).join("")}</select></label>`:"";
   modalForm(weapon?t("weaponAttack")+" · "+itemName(weapon):t(key),rollCharacterHeading(c)+selector+manual+
     (weapon?weaponNotes(weapon)+number("flatModifier",0,-99999,99999):"")+
     (rating!==undefined&&rating!==null?`<p>${t(panic?"stress":"target")} · ${rating}</p>`:"")+
+    (c&&!panic&&c.implants?.length?`<p class="muted" id="implant-check-detail"></p>`:"")+
     (rest?`<p class="muted">${t("restBased")}</p>`:"")+skillSelect+rollMode(),async data=>{
     const checkedKey=data.get("checkKey")||key;
-    const base=choices&&c?c.stats[checkedKey]:rating;
+    const base=choices&&c?c.stats[checkedKey]+implantRollBonus(c,checkedKey):rating;
     const skillKey=data.get("skill");
     const skill=own(skills,skillKey)?skillKey:"";
     const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0)+Number(data.get("flatModifier")||0);
     const row=makeCheck(checkedKey,target,data.get("mode"));
     row.skill=skill;
-    if(weapon)row.detail=[itemName(weapon),row.detail].filter(Boolean).join(" · ");
+    row.detail=[weapon?itemName(weapon):"",row.detail,!panic?implantRollDetail(c,checkedKey):""].filter(Boolean).join(" · ");
     const failed=["failure","criticalFailure"].includes(row.outcome);
     const extra=rest&&c?`<p>${t("restChange")} · ${stressAfter(row,c)-c.stress}</p>`:
       (c&&failed?`<p>${t(c.stress<STRESS_LIMIT?"addStress":"overflow")}</p>`:"");
@@ -147,6 +148,16 @@ function rollCheck(key,weapon) {
     displayRoll(row,extra,controls);
     return false;
   },"","roll");
+  const implantHint=$("#implant-check-detail");
+  if(implantHint){
+    const show=()=>{
+      const detail=implantRollDetail(c,modal.querySelector("[name=checkKey]:checked")?.value||key);
+      implantHint.textContent=detail?`${t("implants")} · ${detail}`:"";
+      implantHint.hidden=!detail;
+    };
+    modal.querySelector("form").addEventListener("change",show);
+    show();
+  }
 }
 function getDamageOptions(c) {
   const gear=c?.gear.flatMap(item=>{
@@ -162,13 +173,14 @@ function damageRoll(weaponId="") {
   modalForm(t("damageRoll"),rollCharacterHeading(c)+`<label>${t("rollWeapon")}<select name="weapon">
     ${variants.map(v=>option(v.id,v.name+" ("+(v.formula==="str/10"?t("strength")+"/10":v.formula)+")",weaponId)).join("")}
     ${option("custom","customFormula")}</select></label>
-    <div id="damage-weapon-notes"></div>${number("flatModifier",0,-99999,99999)}
+    <div id="damage-weapon-notes"></div>${implantRollBonus(c,"damageRoll")?`<p>${t("implants")} · ${esc(implantRollDetail(c,"damageRoll"))}</p>`:""}${number("flatModifier",0,-99999,99999)}
     <div id="custom-damage" hidden>${input("damageFormula","1d10","text","maxlength=40")}</div>
     ${c?"":`<div id="unarmed-strength" hidden>${number("strength",30,0,999)}</div>`}`+rollMode(),async data=>{
     const choice=data.get("weapon"), selected=variants.find(v=>v.id===choice);
     const formula=choice==="custom"?String(data.get("damageFormula")).trim():selected.formula;
-    const row=damageValue(formula,c?.stats.strength??n(data.get("strength"),0,999),data.get("mode"),Number(data.get("flatModifier")));
+    const row=damageValue(formula,c?.stats.strength??n(data.get("strength"),0,999),data.get("mode"),Number(data.get("flatModifier"))+implantRollBonus(c,"damageRoll"));
     if(!row){formError("invalidDice");return false;}
+    row.detail=[row.detail,implantRollDetail(c,"damageRoll")].filter(Boolean).join(" · ");
     row.label=choice==="unarmed"?"unarmed":selected?.name||"damageRoll";
     await recordRoll(row,c);
     displayRoll(row);

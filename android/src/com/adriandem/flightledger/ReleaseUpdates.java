@@ -18,9 +18,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
@@ -66,7 +66,7 @@ final class ReleaseUpdates {
     void choices(WebMessagePort port, int id) {
         executor.execute(() -> {
             try {
-                Set<String> found = new HashSet<>();
+                Map<String,JSONObject> found = new LinkedHashMap<>();
                 JSONArray releases;
                 try {
                     releases = new JSONArray(text(API + "?per_page=30", 2 * 1024 * 1024));
@@ -82,25 +82,63 @@ final class ReleaseUpdates {
                         for (int j = 0; j < assets.length(); j++) {
                             JSONObject asset = assets.getJSONObject(j);
                             Matcher matcher = APK.matcher(asset.optString("name"));
+                            String tag=release.optString("tag_name");
                             if (matcher.matches() && "uploaded".equals(asset.optString("state"))
-                                && tagged(matcher.group(1), release.optString("tag_name"))) found.add(matcher.group(1));
+                                && tagged(matcher.group(1),tag)) {
+                                String version=matcher.group(1);
+                                boolean beta=release.optBoolean("prerelease",true)||!tag.equals("app-v"+version);
+                                if (!beta||!found.containsKey(version)) {
+                                    found.put(version,choice(version,tag,beta));
+                                }
+                            }
                         }
                     }
                 } else {
                     Matcher matcher = TAG.matcher(text(WEB, 2 * 1024 * 1024));
-                    while (matcher.find()) found.add(matcher.group(1));
+                    String latest=latestStableTag();
+                    while (matcher.find()) {
+                        String version=matcher.group(1),tag="app-v"+version;
+                        found.put(version,choice(version,tag,parts(version)[3]!=0&&!tag.equals(latest)));
+                    }
                 }
-                List<String> sorted = new ArrayList<>(found);
+                List<String> sorted = new ArrayList<>(found.keySet());
                 sorted.sort((a,b) -> {
                     int[] first=parts(a), second=parts(b);
                     for (int i=0;i<4;i++) if (first[i]!=second[i]) return Integer.compare(second[i], first[i]);
                     return 0;
                 });
-                complete(port,id,new JSONArray(sorted),null);
+                JSONArray choices=new JSONArray();
+                for (String version : sorted) choices.put(found.get(version));
+                complete(port,id,choices,null);
             } catch (Exception error) {
                 complete(port,id,false,"Could not load releases");
             }
         });
+    }
+
+    private static JSONObject choice(String version,String tag,boolean beta) throws org.json.JSONException {
+        return new JSONObject().put("version",version).put("tag",tag).put("beta",beta);
+    }
+
+    private static String latestStableTag() {
+        HttpURLConnection connection=null;
+        try {
+            connection=(HttpURLConnection)new URL(WEB+"/latest").openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            connection.setRequestMethod("HEAD");
+            connection.setRequestProperty("User-Agent","Flight Ledger");
+            connection.getResponseCode();
+            String location=connection.getHeaderField("Location");
+            if (location==null) return "";
+            String tag=location.substring(location.lastIndexOf('/')+1);
+            return tag.matches("app-v"+VERSION)?tag:"";
+        } catch (IOException ignored) {
+            return "";
+        } finally {
+            if(connection!=null) connection.disconnect();
+        }
     }
 
     private static HttpURLConnection connect(String address) throws IOException {

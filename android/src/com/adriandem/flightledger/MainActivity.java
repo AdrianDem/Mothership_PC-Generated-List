@@ -263,8 +263,9 @@ public final class MainActivity extends Activity {
         Uri uri = Uri.parse(url);
         String host = uri.getHost();
         String path = uri.getEncodedPath();
+        String version="[0-9]{1,8}(?:\\.[0-9]{1,8}){2,3}";
         boolean githubRelease = "github.com".equals(host) && path != null &&
-            path.matches(RELEASE_PATH + "(/download/app-v[0-9]+\\.[0-9]+\\.[0-9]+/(?:[a-zA-Z0-9._-]|%20)+|/tag/app-v[0-9]{1,8}\\.[0-9]{1,8}\\.[0-9]{1,8})?");
+            path.matches(RELEASE_PATH + "(/download/app-v" + version + "/(?:[a-zA-Z0-9._-]|%20)+|/tag/app-v" + version + ")?");
         if (!"https".equals(uri.getScheme()) || uri.getPort() != -1 || uri.getUserInfo() != null ||
             (!githubRelease && !"www.tuesdayknightgames.com".equals(host) && !"www.mothershiprpg.ru".equals(host))) {
             throw new IllegalArgumentException("Unsupported reference");

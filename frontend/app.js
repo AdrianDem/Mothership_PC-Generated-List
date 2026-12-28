@@ -1,4 +1,7 @@
 Object.assign(words,{
+  honorificCustom:"Своё обращение или звание|Custom title or rank",honorificUnspecified:"Не указано|Not specified",
+  honorificTitles:"Обращения|Titles",honorificRanks:"Звания|Ranks",
+  pronounsCustom:"Другие местоимения|Custom pronouns",pronounsUnspecified:"Не указаны|Not specified",
   done:"Готово|Done", generateName:"Сгенерировать имя|Generate name", downloadPdf:"Скачать PDF|Download PDF", pdfError:"Не удалось сохранить PDF.|Could not save the PDF.",
   setup:"Параметры персонажа|Character setup", skillsDefault:"Стартовые навыки|Starting skills",
   join:"Загрузить карту по коду|Load map from code", share:"Код карты|Map code",
@@ -39,10 +42,88 @@ function demographicFields(c) {
     +`<label>${t("gender")}<select name="gender">${option("","genderUnspecified",c.gender)}
       ${Object.entries(characterGenders).map(([key,label])=>option(key,label,c.gender)).join("")}</select></label>`;
 }
+const honorificGroups={
+  honorificTitles:["Mr.","Ms.","Mrs.","Miss","Mx.","Dr.","Prof."],
+  honorificRanks:["Pvt.","Cpl.","Sgt.","Lt.","Cpt.","Maj.","Col.","Cmdr."]
+};
+const honorificOptions=Object.values(honorificGroups).flat();
+const quickHonorifics={male:"Mr.",female:"Ms.",nonbinary:"Mx."};
+
+function readCharacterIdentity(c,data) {
+  const honorific=data.get("honorificChoice");
+  c.honorific=honorificOptions.includes(honorific)?honorific:
+    honorific==="custom"?str(String(data.get("honorific")??"").trim(),240):"";
+  const choice=data.get("pronounChoice");
+  c.pronounPreset=normalizePronounPreset(choice);
+  c.pronouns=c.pronounPreset?bi(pronounPresets[c.pronounPreset]):
+    choice==="custom"?str(String(data.get("pronouns")??"").trim(),240):"";
+}
+
+function characterIdentityFields(c) {
+  const honorific=c.honorific??"";
+  const titleChoice=honorificOptions.includes(honorific)?honorific:honorific?"custom":"";
+  const pronounChoice=normalizePronounPreset(c.pronounPreset)||(c.pronouns?"custom":"");
+  const select=(name,label,empty,custom,choice,options,value)=>`<label>${t(label)}<select name="${name}Choice" aria-controls="custom-${name}">
+      ${option("",empty,choice)}${options}${option("custom",custom,choice)}</select></label>
+    <label id="custom-${name}" ${choice==="custom"?"":"hidden"}>${t(custom)}
+      <input name="${name==="pronoun"?"pronouns":name}" value="${esc(choice==="custom"?value:"")}" maxlength="240" ${choice==="custom"?"":"disabled"}></label>`;
+  const titles=Object.entries(honorificGroups).map(([label,entries])=>
+    `<optgroup label="${esc(t(label))}">${entries.map(entry=>option(entry,entry,titleChoice)).join("")}</optgroup>`).join("");
+  return select("honorific","honorific","honorificUnspecified","honorificCustom",titleChoice,titles,honorific)+
+    select("pronoun","pronouns","pronounsUnspecified","pronounsCustom",pronounChoice,
+      bilingualOptions(Object.entries(pronounPresets),pronounChoice),c.pronouns);
+}
+
+function connectIdentityFields(form) {
+  for(const name of ["honorific","pronoun"]){
+    const choice=form.elements[name+"Choice"];
+    const custom=form.querySelector("#custom-"+name);
+    const field=custom.querySelector("input");
+    choice.addEventListener("change",()=>{
+      const enabled=choice.value==="custom";
+      custom.hidden=!enabled;
+      field.disabled=!enabled;
+      if(enabled)field.focus();
+    });
+  }
+}
+
 function readDemographics(c,data) {
   c.age=normalizeAge(data.get("age"));
   c.gender=normalizeGender(data.get("gender"));
 }
+function readCreationName(character,form) {
+  const field=form.elements.name;
+  character.generatedName=field.dataset.autoName??"";
+  character.name=character.generatedName?"":field.value.trim();
+}
+
+function connectCreationName(form,character) {
+  const field=form.elements.name,gender=form.elements.gender;
+  if(character?.generatedName)field.dataset.autoName=character.generatedName;
+  field.addEventListener("input",()=>{delete field.dataset.autoName;});
+  gender?.addEventListener("change",()=>{
+    if(!field.dataset.autoName)return;
+    const pair=generateName(field.value,gender.value);
+    field.dataset.autoName=pair;
+    field.value=bi(pair);
+  });
+}
+
+async function createQuickCharacter() {
+  const c=draftCharacter(pick(classKeys),pick(coreStats));
+  c.gender=pick(Object.keys(characterGenders));
+  c.honorific=quickHonorifics[c.gender];
+  c.age=19+die(41);
+  c.generatedName=generateName("",c.gender);
+  c.pronounPreset=c.gender;
+  c.pronouns=characterPronouns(c);
+  c.appearance=randomAppearance(c);
+  try{await refreshGeneratedPortrait(c);}
+  catch{delete c.appearance;notify("portraitError");}
+  await openNew(c);
+}
+
 function stressFields(c,current=c.stress) {
   return number("minStress",c.minStress,0,STRESS_LIMIT)
     +input("stressCurrent",current,"number",`min="0" max="${STRESS_LIMIT}" step="1"`);
@@ -78,13 +159,14 @@ function setupCharacter(custom=false) {
   const options=`<label>${t("role")}<select name="role" id="create-role">${classOptions(role)}</select></label>
     <label id="boost-label" hidden>${t("classAdjust")}<select name="boost">${coreStats.map(key=>option(key,key,stat)).join("")}</select></label>`;
   modalForm(t(custom?"manual":"guided"),`${nameField("")}${options}
-    <p class="muted">${t(custom?"manualHelp":"randomHelp")}</p>`,data=>{
+    <p class="muted">${t(custom?"manualHelp":"randomHelp")}</p>`,(data,form)=>{
     draftBoost=data.get("boost");
     draft=draftCharacter(data.get("role"),draftBoost,custom);
-    draft.name=String(data.get("name")).trim();
+    readCreationName(draft,form);
     reviewCharacter(draft,custom);
     return false;
   },"","next");
+  connectCreationName(modal.querySelector("form"));
   $("#create-role").addEventListener("change",event=>{
     $("#boost-label").hidden=custom||!classes[event.target.value].choice;
   });
@@ -109,7 +191,7 @@ function reviewCharacter(c,custom,currentStress="") {
   const group=(key,content)=>`<fieldset class="creation-section"><legend>${t(key)}</legend>${content}</fieldset>`;
   const scoreFields=keys=>`<div class="grid">${keys.map(key=>custom?number(key,c.stats[key],0,999):input(key,c.stats[key],"number","readonly")).join("")}</div>`;
   const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
-    ${group("details",`${nameField(c.name)}<div class="grid">${demographicFields(c)}</div>
+    ${group("details",`${nameField(c.name||(c.generatedName?bi(c.generatedName):""))}<div class="grid">${characterIdentityFields(c)}${demographicFields(c)}</div>
       <label class="portrait-toggle"><input type="checkbox" name="makePortrait" aria-controls="creation-portrait" ${c.appearance?"checked":""}>${t("portraitCreate")}</label>
       <div id="creation-portrait" hidden></div>`)}
     ${group("status",`<p class="muted">${t("startingHealthRule")} ${fillMessage("startingWoundsRule",classes[c.role].wounds)}</p>
@@ -121,23 +203,26 @@ function reviewCharacter(c,custom,currentStress="") {
     ${group("gear",`<p class="muted">${t("startingCreditsRule")} ${t("startingGearRule")}</p>${creditInput(c.credits)}${startingGearMarkup(c)}`)}
     <div id="custom-stats-warning" hidden><p><strong>${t("startingOutliers")}</strong></p><ul id="custom-stats-help"></ul>
       <label class="portrait-toggle"><input type="checkbox" name="confirmCustomStats" aria-describedby="custom-stats-help">${t("confirmCustomStats")}</label></div>`;
-  modalForm(t("setup"),formBody,async data=>{
+  modalForm(t("setup"),formBody,async (data,form)=>{
     if(creationIssues(c.role,data,custom).length&&!data.has("confirmCustomStats")){formError("startingOutliers");return false;}
     try {Object.assign(c,readDraftPortrait());}
     catch {formError("portraitError");return false;}
-    c.name=String(data.get("name")).trim();
+    readCreationName(c,form);
     readDemographics(c,data);
+    readCharacterIdentity(c,data);
     c.skills=data.getAll("startingSkill");
     assignStartingGear(c,c.gear,data);
     if(custom) c.stats=readManualStats(data);
     c.maxHealth=n(data.get("maxHealth"),1,999); c.health=c.maxHealth;
     c.maxWounds=n(data.get("maxWounds"),0,999); c.credits=readCredits(data);
     readStressFields(c,data);
-    if(!c.name) c.generatedName=generateName();
+    if(!c.name&&!c.generatedName)c.generatedName=generateName("",c.gender);
     await openNew(c);
   },custom?"":button("reroll","reroll","","",`data-role="${c.role}"`),"create");
   const form=modal.querySelector("form");
 
+  connectCreationName(form,c);
+  connectIdentityFields(form);
   readDraftPortrait=connectCreationPortrait(form,c);
   connectStartingGear(form.querySelector(".starting-gear"),c);
   const warning=form.querySelector("#custom-stats-warning");
@@ -190,7 +275,7 @@ function changeCharacter(change,repaint=true) {
     const source=active?current:await readRecord("crew",id);
     if(!source)return;
     const record=structuredClone(source);
-    change(record);
+    await change(record);
     record.updated=Date.now();
     await writeRecords([record]);
     if(current?.id===id){
@@ -204,20 +289,22 @@ function changeCharacter(change,repaint=true) {
 function editDetails() {
   const c=current;
   modalForm(t("details"),`<div class="grid">${input("name",c.name||nameOf(c),"text","maxlength=120")}
-    ${input("pronouns",c.pronouns)}${input("player",c.player)}${demographicFields(c)}
+    ${characterIdentityFields(c)}${input("player",c.player)}${demographicFields(c)}
     <label>${t("status")}<select name="status">${statuses.map(key=>option(key,key,c.status)).join("")}</select></label>
     ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}
     ${stressFields(c)}${number("score",c.score)}
     ${number("armor",c.armor)}${creditInput(c.credits)}</div><div class="grid">${attributes.map(key=>number(key,c.stats[key],0,999)).join("")}</div>
     <p class="muted">${t("portraitHelp")}</p><div class="actions">${button("portrait","portrait")}${c.portrait?button("clearPortrait","clearPortrait"):""}</div>`,
     async data=>{
-      await changeCharacter(record=>{
-        for(const key of ["name","player","pronouns"]) {
+      await changeCharacter(async record=>{
+        for(const key of ["name","player"]) {
           const value=String(data.get(key)).trim();
           if(key!=="name"||value!==nameOf(c)) record[key]=str(value,120);
         }
         record.status=data.get("status");
         readDemographics(record,data);
+        readCharacterIdentity(record,data);
+        if(record.age!==c.age||record.gender!==c.gender)await refreshGeneratedPortrait(record);
         record.maxHealth=n(data.get("maxHealth"),1,999);record.health=Math.min(record.health,record.maxHealth);
         record.maxWounds=n(data.get("maxWounds"),0,999);record.wounds=Math.min(record.wounds,record.maxWounds);
         readStressFields(record,data);
@@ -226,6 +313,7 @@ function editDetails() {
         for(const key of attributes)record.stats[key]=n(data.get(key),0,999);
       });
     },button("duplicate","duplicate")+button("remove","delete","","danger"));
+  connectIdentityFields(modal.querySelector("form"));
 }
 function confirmCharacterDeletion(c) {
   modalForm(t("removeQuestion"),`<p><strong dir="auto">${esc(nameOf(c))}</strong></p>`,()=>{
@@ -299,12 +387,13 @@ function printCharacter() {
   const c=current;
   const line=(key,value)=>value!==""?`<p><b>${t(key)}</b> · ${esc(value)}</p>`:"";
   $("#print-sheet").innerHTML=`<h1>${esc(nameOf(c))}</h1><p>${bi(classes[c.role].name)} · ${t(c.status)} · Mothership 1e</p>
-  ${line("player",c.player)}${line("pronouns",c.pronouns)}${line("age",c.age??"")}${line("gender",characterGenderLabel(c))}<h2>${t("stats")} / ${t("saves")}</h2><div class="print-grid">
+  ${line("player",c.player)}${line("honorific",c.honorific)}${line("pronouns",characterPronouns(c))}${line("age",c.age??"")}${line("gender",characterGenderLabel(c))}<h2>${t("stats")} / ${t("saves")}</h2><div class="print-grid">
   ${attributes.map(key=>line(key,c.stats[key])).join("")}</div><h2>${t("numbers")}</h2><div class="print-grid">
   ${line("health",c.health+"/"+c.maxHealth)}${line("wounds",c.wounds+"/"+c.maxWounds)}${line("stress",c.stress+" / "+t("minStress")+" "+c.minStress)}
   ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
   <h2>${t("skills")}</h2><p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
   ${c.gear.map(item=>`<p>${esc(itemName(item))} ×${item.qty}${item.ammo?" · "+t("ammo")+" "+item.ammo:""}</p>`).join("")}
+  ${(c.implants??[]).map(item=>line("implants",implantSheetLine(item))).join("")}
   ${(c.questPatches||[]).map(patch=>line("questPatches",[patch.name,patch.desc].filter(Boolean).join(" · "))).join("")}
   ${line("conditions",c.conditions)}${line("training",c.training)}${line("trinket",c.trinket||(c.trinketPair?bi(c.trinketPair):""))}
   ${line("patch",c.patch||(c.patchPair?bi(c.patchPair):""))}${line("notes",c.notes)}`;
@@ -495,9 +584,7 @@ async function handleAction(event) {
       case "copyAllCharacters": await copyAllCharacters();break;
       case "new": setupCharacter();break;
       case "custom": setupCharacter(true);break;
-      case "quick": {
-        const c=draftCharacter(pick(classKeys),pick(coreStats)); c.generatedName=generateName();await openNew(c);break;
-      }
+      case "quick": await createQuickCharacter();break;
       case "reroll": {
         const form=modal.querySelector("form");
         if(!form.elements.age.reportValidity()||!form.elements.minStress.reportValidity()||!form.elements.stressCurrent.reportValidity())break;
@@ -507,8 +594,9 @@ async function handleAction(event) {
         catch {formError("portraitError");break;}
         const gear=draft.gear;
         draft=draftCharacter(el.dataset.role,draftBoost);
-        draft.name=String(previous.get("name"));
+        readCreationName(draft,form);
         readDemographics(draft,previous);
+        readCharacterIdentity(draft,previous);
         draft.skills=previous.getAll("startingSkill");
         assignStartingGear(draft,gear,previous);
         Object.assign(draft,portrait);
@@ -516,8 +604,10 @@ async function handleAction(event) {
         reviewCharacter(draft,false,previous.get("stressCurrent"));break;
       }
       case "generateName": {
-        const field=modal.querySelector("[name=name]");
-        field.value=bi(generateName(field.value));
+        const form=modal.querySelector("form"),field=form.elements.name;
+        const pair=generateName(field.value,form.elements.gender?.value);
+        field.value=bi(pair);
+        field.dataset.autoName=pair;
         break;
       }
       case "close": modal.close();break;
@@ -546,6 +636,19 @@ async function handleAction(event) {
       }
       case "weaponDamage": if(current?.gear.some(item=>item.id===value))damageRoll(value);break;
       case "gmSection": if(appMode==="gm"){gmSection=value;renderGm();}break;
+      case "gmEnemyEdit": if(appMode==="gm")editEnemyTemplate(value);break;
+      case "gmEnemyRemove": if(appMode==="gm")removeEnemyTemplate(value);break;
+      case "gmChooseEnemy": if(appMode==="gm"&&map)chooseMapEnemy();break;
+      case "gmStopEnemy": enemyPlacement=null;drawMap();break;
+      case "gmLootEdit": if(appMode==="gm")editLootTable(value);break;
+      case "gmLootRemove": if(appMode==="gm")removeLootTable(value);break;
+      case "gmLootRoll": if(appMode==="gm")rollGmLoot(value);break;
+      case "gmMoney": if(appMode==="gm")gmMoneyDialog();break;
+      case "gmDisease": if(appMode==="gm")gmDiseaseDialog();break;
+      case "gmAddCatalogItem": if(appMode==="gm")addGmCatalogRow(value);break;
+      case "questPatchViewImage": viewQuestPatchImage(el);break;
+      case "implantEdit": if(mainView==="profile"&&current)editImplant(value);break;
+      case "implantRemove": if(mainView==="profile"&&current)removeImplant(value);break;
       case "questPatchCreate": if(appMode==="gm")editQuestPatch();break;
       case "questPatchAward": if(appMode==="gm")await selectPatchRecipients(value);break;
       case "questPatchShare": if(appMode==="gm")await shareQuestPatch(value);break;
@@ -618,7 +721,10 @@ async function handleAction(event) {
         const board=structuredClone(map);board.tokens=board.tokens.filter(token=>token.id!==selectedToken);
         selectedToken="";await updateMap(board);break;
       }
-      case "brush": if(!fogBrush(value)||appMode==="gm"){brush=value;drawMap();}break;
+      case "brush": if(!fogBrush(value)||appMode==="gm"){brush=value;enemyPlacement=null;drawMap();}break;
+      case "mapShowRoute": mapShowRoute=!mapShowRoute;drawMap();break;
+      case "mapClearRoute": if(map){mapRoutes.delete(routeKey(map,selectedToken));renderMapRoute();}break;
+      case "mapPaintMode": if(["brush","line","fill"].includes(value)){mapPaintMode=value;drawMap();}break;
       case "mapFog": if(map&&appMode==="gm"){
         brush=value==="close"?"fogReveal":"";
         await updateMap({...map,fog:value==="open"?allFogCells(map):{}});
@@ -667,7 +773,7 @@ document.addEventListener("change",async event=>{
   try {
     if(el.id==="crew-filter"){statusFilter=el.value;crewPage=[null];await loadCrew();}
     if(el.id==="map-picker"){const id=el.value;const chosen=await mapIO("maps","get",id);
-      if($("#map-picker")?.value===id){map=chosen;selectedToken="";mapZoom=1;drawMap();}}
+      if($("#map-picker")?.value===id){map=chosen;selectedToken="";enemyPlacement=null;mapZoom=1;drawMap();}}
     if(el.dataset.skill && current) {
       const key=el.dataset.skill, checked=el.checked;
       await changeCharacter(c=>{const list=new Set(c.skills);if(checked)list.add(key);else list.delete(key);c.skills=[...list];},false);
