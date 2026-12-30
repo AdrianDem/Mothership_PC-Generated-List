@@ -210,7 +210,7 @@ function skillChecklist(c,draft=false) {
   }).join("")}</div>`)).join("");
 }
 function renderSkills(c) {
-  main.insertAdjacentHTML("beforeend",`<p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>`+skillChecklist(c));
+  main.insertAdjacentHTML("beforeend",classSkillsPanel(c)+(isBulls(c.playset)?`<section class="panel" data-bulls-resources>${bullsResources(c)}</section>`:"")+`<p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>`+skillChecklist(c));
 }
 function history(rows) {
   const dateTime=new Intl.DateTimeFormat(language,{dateStyle:"short",timeStyle:"medium"});

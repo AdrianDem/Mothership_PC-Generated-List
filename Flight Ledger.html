@@ -24,7 +24,7 @@ SOFTWARE.
 
 
 -->
-<html lang="ru" data-version="1.0.7.12">
+<html lang="ru" data-version="1.0.7.13">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -352,7 +352,7 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 <div id="theme-wallpaper" aria-hidden="true" hidden></div>
 <div class="shell">
 <aside class="side">
-  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.7.12</small></div></div>
+  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.7.13</small></div></div>
   <button type="button" class="mobile-menu-toggle" id="mobile-menu-toggle" aria-controls="side-controls" aria-expanded="false"><span aria-hidden="true">☰</span><span id="mobile-menu-label"></span></button>
   <button type="button" class="mobile-menu-scrim" id="mobile-menu-scrim" tabindex="-1"></button>
   <div class="side-controls" id="side-controls">
@@ -580,6 +580,12 @@ function normalize(v) {
   if(v.controller==="gm")c.controller="gm";
   const playset=normalizePlayset(v.playset);
   if(playset)c.playset=playset;
+  if(isBulls(playset)){
+    if(Number.isFinite(v.bullsCharge))c.bullsCharge=n(v.bullsCharge,-9999,9999);
+    c.bullsLegend=n(v.bullsLegend,0,9999);
+    c.bullsLocked=v.bullsLocked===true;
+    c.bullsOngoing=bullsOngoing.filter(id=>Array.isArray(v.bullsOngoing)&&v.bullsOngoing.includes(id));
+  }
   for (const key of ["name","player","pronouns","honorific","generatedName","trinket","patch","trinketPair","patchPair"]) c[key]=str(v[key],240);
   for (const key of ["notes","conditions","training"]) c[key]=str(v[key]);
   c.age=normalizeAge(v.age);
@@ -974,7 +980,7 @@ function skillChecklist(c,draft=false) {
   }).join("")}</div>`)).join("");
 }
 function renderSkills(c) {
-  main.insertAdjacentHTML("beforeend",`<p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>`+skillChecklist(c));
+  main.insertAdjacentHTML("beforeend",classSkillsPanel(c)+(isBulls(c.playset)?`<section class="panel" data-bulls-resources>${bullsResources(c)}</section>`:"")+`<p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>`+skillChecklist(c));
 }
 function history(rows) {
   const dateTime=new Intl.DateTimeFormat(language,{dateStyle:"short",timeStyle:"medium"});
@@ -1644,12 +1650,17 @@ function updateDiceHistory() {
   $("#free-history").innerHTML=panel("history",history(current?.history||freeRolls));
 }
 const hiddenDeath=new Map();
-async function recordRoll(row, character, applyStress=false) {
+async function recordRoll(row, character, applyStress=false, effects=null) {
   row.rolledAt??=Date.now();
   row.skill??="";
   if(character){
     await changeCharacter(record=>{
       if(applyStress)record.stress=stressAfter(row,record);
+      if(effects){
+        const {bullsStressGain,...changes}=effects.changes;
+        if(bullsStressGain)record.stress=Math.min(STRESS_LIMIT,record.stress+bullsStressGain);
+        Object.assign(record,changes);
+      }
       record.history=[row,...record.history].slice(0,40);
     },false);
     if(mainView==="profile")renderProfile();
@@ -1679,19 +1690,23 @@ function rollCheck(key,weapon) {
     const base=choices&&c?c.stats[checkedKey]+implantRollBonus(c,checkedKey):rating;
     const skillKey=data.get("skill");
     const skill=own(skills,skillKey)?skillKey:"";
-    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0)+Number(data.get("flatModifier")||0);
-    const row=makeCheck(checkedKey,target,data.get("mode"));
+    const effects=bullsEffect(c,checkedKey,data);
+    if(!effects)return false;
+    const target=effects.bonus+(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0)+Number(data.get("flatModifier")||0);
+    const row=makeCheck(checkedKey,target,effects.mode);
     row.skill=skill;
     row.detail=[weapon?itemName(weapon):"",row.detail,!panic?implantRollDetail(c,checkedKey):""].filter(Boolean).join(" · ");
+    finishBulls(c,row,effects);
     const failed=["failure","criticalFailure"].includes(row.outcome);
     const extra=rest&&c?`<p>${t("restChange")} · ${stressAfter(row,c)-c.stress}</p>`:
       (c&&failed?`<p>${t(c.stress<STRESS_LIMIT?"addStress":"overflow")}</p>`:"");
-    await recordRoll(row,c,!panic);
+    await recordRoll(row,c,!panic,effects);
     const controls=(row.outcome==="criticalFailure"?button("panic","check","panic","primary"):"")+
       (row.outcome==="panicHit"?`<p><a target="_blank" rel="noopener" href="https://www.mothershiprpg.ru/rules/panic.html">${t("panicTable")}</a></p>`:"");
     displayRoll(row,extra,controls);
     return false;
   },"","roll");
+  mountBullsEffects(c,key);
   const implantHint=$("#implant-check-detail");
   if(implantHint){
     const show=()=>{
@@ -1722,14 +1737,18 @@ function damageRoll(weaponId="") {
     ${c?"":`<div id="unarmed-strength" hidden>${number("strength",30,0,999)}</div>`}`+rollMode(),async data=>{
     const choice=data.get("weapon"), selected=variants.find(v=>v.id===choice);
     const formula=choice==="custom"?String(data.get("damageFormula")).trim():selected.formula;
-    const row=damageValue(formula,c?.stats.strength??n(data.get("strength"),0,999),data.get("mode"),Number(data.get("flatModifier"))+implantRollBonus(c,"damageRoll"));
+    const effects=bullsEffect(c,"damageRoll",data);
+    if(!effects)return false;
+    const row=damageValue(formula,c?.stats.strength??n(data.get("strength"),0,999),effects.mode,effects.bonus+Number(data.get("flatModifier"))+implantRollBonus(c,"damageRoll"));
     if(!row){formError("invalidDice");return false;}
     row.detail=[row.detail,implantRollDetail(c,"damageRoll")].filter(Boolean).join(" · ");
     row.label=choice==="unarmed"?"unarmed":selected?.name||"damageRoll";
-    await recordRoll(row,c);
+    finishBulls(c,row,effects);
+    await recordRoll(row,c,false,effects);
     displayRoll(row);
     return false;
   },"","roll");
+  mountBullsEffects(c,"damageRoll");
   const picker=modal.querySelector("[name=weapon]");
   const update=()=>{
     $("#custom-damage").hidden=picker.value!=="custom";
@@ -1947,7 +1966,7 @@ function characterPdfSections(c) {
     {title:t("numbers"),grid:values([["health",c.health+"/"+c.maxHealth],["wounds",c.wounds+"/"+c.maxWounds],
       ["stressCurrent",c.stress],["minStress",c.minStress],["stressLimit",STRESS_LIMIT],["armor",c.armor],["credits",formatCredits(c.credits)]])},
     {title:t("trauma"),lines:[bi(classes[c.role].trauma)]},
-    {title:t("skills"),lines:c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus)},
+    {title:t("skills"),lines:[...playsetSkillLines(c),...c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus)]},
     {title:t("gear"),lines:c.gear.map(item=>{
       const formula=item.damageFormula||damageByItem[item.key];
       return itemName(item)+" ×"+item.qty+(item.ammo?" · "+t("ammo")+" "+item.ammo:"")+(formula?" · "+t("damage")+" "+formula:"")+
@@ -5310,7 +5329,7 @@ async function loadPlaysetLibrary() {
     const sizes=new Intl.NumberFormat(language,{style:"unit",unit:"megabyte",maximumFractionDigits:2});
     list.innerHTML=rows.map(row=>`<article><h3 dir="auto">${esc(row.name)}</h3>
       <p class="muted" dir="auto">${esc(row.filename)} · ${sizes.format(row.size/1024/1024)}</p>
-      <div class="actions">${button("playsetSavePdf","playsetSave",row.id)}${button("playsetRename","playsetRename",row.id)}${button("remove","playsetRemove",row.id,"danger")}</div>
+      ${skillLibrary(row)}<div class="actions">${button("playsetSavePdf","playsetSave",row.id)}${button("playsetRename","playsetRename",row.id)}${button("remove","playsetRemove",row.id,"danger")}</div>
     </article>`).join("")||`<p class="muted">${t("playsetEmpty")}</p>`;
   }catch(error){
     if(list.isConnected)list.textContent=t("storageError");
@@ -5534,6 +5553,192 @@ function openPlaysetRoll(key) {
 }
 
 
+const bullsSkills = [
+ ["Рейдер|Raider","6–7","Сходка (1 Легендарность, машина с экипажем); Поддержка (1 Легендарность, 10 скрапа или боеприпасов)|Rally (1 Legend, crewed car); Support (1 Legend, 10 scrap or ammo)","","Никакого нах милосердия!; Газ в пол, нах!; Не время течь!; Валим по-злому!; Собрались, нах!; Вызов; Запугивание; Боевой клич; Я хочу его скальп!; Шевелись!|No mercy!; Floor it!; No time to bleed!; Go hard!; Regroup!; Challenge; Intimidation; Battle cry; I want their scalp!; Move!"],
+ ["Ганмастер|Gunmaster","7–8","Набивка лент (подготовка боезапаса без затрат)|Belt loading (prepare ammo at no cost)","Военный трофей; Мастер разборки|War trophy; Dismantling expert","Я их не из воздуха беру!; Моя цель!; На, держи!; Целеуказание!; Критическая уязвимость|I don’t make these out of thin air!; My target!; Catch!; Target designation!; Critical vulnerability"],
+ ["Гризманки|Grease Monkey","8","Полевая доводка (+1 ко всем трём параметрам машины)|Field tuning (+1 to all three vehicle stats)","Золотые руки|Golden hands","Эй, аккуратней с ней!; Эй, смотри!; Подлатать!; Да ты задолбал!|Easy with her!; Hey, look!; Patch it up!; Enough already!"],
+ ["Штурмовой хирург|Assault Surgeon","8–9","Полевая хирургия (1 медснабжение за лечение 1 раны); Это теперь моё! (извлечение органов)|Field surgery (1 medical supply to heal 1 wound); Mine now! (organ recovery)","Двойная эффективность; Медицинский трофей|Double efficiency; Medical trophy","Кто выживет — того я вылечу!; Мы тебя обязательно запомним!; И не такое у людей отрывало!; Просто заткни её пальцем!|Survive and I’ll heal you!; We’ll remember you!; I’ve seen worse!; Plug it with your finger!"],
+ ["Визард|Wizard","9–10","Собрать дрон (1 техснабжение за базовый дрон); Радиопиратство (1 техснабжение для снижения риска)|Build a drone (1 tech supply for a basic drone); Radio piracy (1 tech supply to reduce risk)","Техно-трофей|Tech trophy","Помехи; Дроны!; Администрирование|Jamming; Drones!; Administration"],
+ ["Решала|Fixer","10","Жёлтая ракета (вызвать торговца); Криптоторги (Интеллект, выигрыш или потеря 3d10 × 1000)|Yellow flare (summon a trader); Crypto trading (Intellect, gain or lose 3d10 × 1000)","Деловая жилка|Business sense","Снайпер 5 000; FPV-дрон 7 500; Пехота 25 000; Дрон РЭР/РЭБ 125 000; Подкрепление 175 000; Ганшип 250 000; Тяжёлый мех 500 000|Sniper 5,000; FPV drone 7,500; Infantry 25,000; EW drone 125,000; Reinforcements 175,000; Gunship 250,000; Heavy mech 500,000"],
+ ["Перехватчик|Interceptor","10–11","Подкинуть! (удвоить добычу скраперов); Тюнинг (10 скрапа за +1 ко всем параметрам машины)|Give a lift! (double scrapper loot); Tuning (10 scrap for +1 to all vehicle stats)","Рэди, стэди, гоу!; Мани-шифт|Ready, steady, go!; Money Shift","Трамплин; 180 / 360; Подрезать; PIT-манёвр; Газ, газ, газ!|Ramp; 180 / 360; Cut off; PIT maneuver; Gas, gas, gas!"],
+ ["Воин дорог|Road Warrior","11–12","Завтра будет хуже (2d5 ХП и 5 патронов с флешеттами); Пустынный рок (восстановление отряда)|Tomorrow will be worse (2d5 HP and 5 flechette rounds); Desert rock (party recovery)","Злая езда; Бывало и хуже|Mean driving; Seen worse","Это просто царапина!; Напролом!; Абордаж!; Хитрый выстрел; Дисциплина огня|Just a scratch!; Break through!; Board!; Trick shot; Fire discipline"],
+ ["Сталкер|Stalker","12","Дозорный (защита от ночной засады); Что-нибудь на ужин (добыча еды)|Sentry (prevent night ambush); Something for dinner (forage)","Зоркий глаз; Нюх на опасность|Eagle eye; Danger sense","Вдогонку!; Тактический перекат; Коварная атака; Куда ты стреляешь?!; Дымовая граната со светомузыкой|Parting shot!; Tactical roll; Sneak attack; Watch your fire!; Smoke and flash grenade"],
+ ["Штурмовой следопыт|Assault Pathfinder","12–13","Пересчёт маршрута (сократить или улучшить путь); Я знаю, где это! (объезд к точке интереса)|Recalculate route (shorten or improve route); I know the place! (detour to a point of interest)","Нет, мы не потерялись!; А я знаю короткую дорогу!|We’re not lost!; I know a shortcut!","Я знаю, где у них слепая зона!; В объезд, парни!; Не туда заехали!; Срезаем угол!; Коридор огня|I know their blind spot!; Detour!; Wrong turn!; Cut the corner!; Fire corridor"]
+];
+const bullsCamp=["Дрон снабжения|Supply drone","Радиоперехват|Radio intercept","Подлатать её|Patch her up","Собрать патронов|Make ammo","Лечение|Healing","Поиск скрапа|Scavenge scrap","Помощник|Helper","Горланит песни|Sing loudly","Добыть еду|Forage","Аварийный ремонт|Emergency repair"];
+const isBulls=p=>p?.id===bullsV6Fingerprint;
+const bullsClass=name=>bullsSkills.find(([pair])=>pair.split("|").some(s=>s.toLowerCase()===name?.trim().toLowerCase()));
+function abilityLines(row){
+  if(!row)return [];
+  return ["Лагерные навыки|Camp skills","Пассивные способности|Passive abilities","Команды и способности|Commands and abilities"].flatMap((label,i)=>row[i+2]?[bi(label)+" · "+bi(row[i+2])]:[]);
+}
+function playsetSkillLines(c){
+  return isBulls(c.playset)?abilityLines(bullsClass(c.playset.characterClass)):[];
+}
+function skillCard(row){
+  return '<strong>'+esc(bi(row[0]))+' · PDF '+row[1]+'</strong>'+abilityLines(row).map(line=>'<p>'+esc(line)+'</p>').join("");
+}
+function skillLibrary(p){
+  if(!isBulls(p))return "";
+  return '<details><summary>'+bi("Навыки плейсета|Playset skills")+'</summary>'+bullsSkills.map(row=>'<details><summary>'+esc(bi(row[0]))+'</summary>'+skillCard(row)+'</details>').join("")+'<details><summary>'+bi("Кланмены · PDF 21–24|Clansmen · PDF 21–24")+'</summary>'+bullsV6Roster.map((row,i)=>'<p>'+esc(bi(row[1]))+' · '+esc(bi(bullsCamp[i]))+'</p>').join("")+'</details></details>';
+}
+function classPreview(name){
+  const row=bullsClass(name);
+  return row?skillCard(row):bi("Выберите класс плейсета для просмотра его навыков.|Choose a playset class to see its skills.");
+}
+function playsetClassField(c){
+  const p=c.playset;
+  if(!isBulls(p))return input("playsetClass",p.characterClass,"text",'maxlength="120"');
+  return input("playsetClass",p.characterClass,"text",'maxlength="120" list="bulls-classes" autocomplete="off"')+'<datalist id="bulls-classes">'+bullsSkills.map(([pair])=>'<option value="'+esc(bi(pair))+'"></option>').join("")+'</datalist>';
+}
+function classSkillsPanel(c,editing=false){
+  if(!isBulls(c.playset))return "";
+  const name=c.playset.characterClass;
+  const select=editing?"":'<label>'+t("playsetClass")+'<select id="sheet-bulls-class"><option value="">'+esc(bullsClass(name)?"—":name||"—")+'</option>'+bullsSkills.map(row=>'<option '+(row===bullsClass(name)?"selected":"")+'>'+esc(bi(row[0]))+'</option>').join("")+'</select></label>';
+  return '<section class="panel"><strong>'+bi("Навыки плейсета|Playset skills")+'</strong>'+select+'<div data-class-preview>'+classPreview(name)+'</div></section>';
+}
+document.addEventListener("input",event=>{
+  if(event.target.name!=="playsetClass")return;
+  const area=event.target.form?.querySelector("[data-class-preview]");
+  if(area)area.innerHTML=classPreview(event.target.value);
+});
+
+
+const bullsOngoing=["stim","admin","fear","mercy","regroup"];
+function bullsDefaults(c){
+  const options=[...bullsOptions(c,"combat"),...bullsOptions(c,"damageRoll")];
+  return '<details><summary>'+bi("Действующие эффекты|Ongoing effects")+'</summary><p class="muted">'+bi("Отметьте уже полученные эффекты. Они применяются к подходящим броскам, пока вы их не снимете. Таран отмечайте отдельно для каждого броска.|Select received effects. They apply to matching rolls until cleared. Mark ramming separately on each roll.")+'</p>'+
+    options.filter(o=>bullsOngoing.includes(o.id)).map(o=>'<label class="check"><input type="checkbox" name="bullsOngoing" value="'+o.id+'" '+(c.bullsOngoing?.includes(o.id)?"checked":"")+'><span>'+esc(o.label)+'</span></label>').join("")+'</details>';
+}
+Object.assign(words,{
+  bullsCharge:"Социальная батарея|Social Battery",bullsLegend:"Легендарность|Legend",
+  bullsGear:"Текущая передача|Current gear",bullsArmor:"Броня цели|Target armor",bullsDR:"DR цели|Target DR",
+  bullsBlocked:"До конца боя нельзя уходить в долг. Снимите ограничение в навыках после боя.|No borrowing until combat ends. Clear the restriction in Skills after combat."
+});
+function bullsResources(c){
+  if(!isBulls(c?.playset))return "";
+  return bullsDefaults(c)+'<div class="grid">'+number("bullsCharge",c.bullsCharge??"",-9999,9999)+
+    (bullsClass(c.playset.characterClass)===bullsSkills[0]?number("bullsLegend",c.bullsLegend??0,0,9999):"")+'</div>'+
+    (c.bullsLocked?'<label class="check"><input type="checkbox" name="bullsLocked" checked>'+bi("Запрет долга до конца боя|No debt until combat ends")+'</label>':"")+
+    (c.bullsCharge==null?'<small>'+bi("Введите остаток батареи. Если поле пустое, при первой трате выпадет 25 + 2d10.|Enter remaining charge or roll 25 + 2d10 on first use.")+'</small>':"");
+}
+document.addEventListener("change",async e=>{
+  const field=e.target;
+  if(!field.closest("[data-bulls-resources]")||!isBulls(current?.playset)||!field.checkValidity())return;
+  const key=field.name;
+  if(key==="bullsOngoing"){
+    const values=Array.from(field.closest("details").querySelectorAll("input:checked"),el=>el.value);
+    try{await changeCharacter(c=>{c.bullsOngoing=values;},false);}catch(error){report(error);}
+    return;
+  }
+  if(!["bullsCharge","bullsLegend","bullsLocked"].includes(key)||field.value==="")return;
+  const value=key==="bullsLocked"?field.checked:Number(field.value);
+  try{await changeCharacter(c=>{c[key]=value;},false);}catch(error){report(error);}
+});
+// A received order is paid by its issuer, never by the receiving character.
+function bullsOptions(c,key){
+  if(!isBulls(c?.playset)||key==="panic")return [];
+  const role=bullsSkills.indexOf(bullsClass(c.playset.characterClass));
+  const options=[];
+  const add=(id,label,mode="",cost=false)=>options.push({id,label:bi(label),mode,cost});
+  if(key==="damageRoll"){
+    if(role===7){
+      add("ram","Злая езда · таран или ответный таран [+]|Mean driving · ram or counter-ram [+]", "advantage");
+      add("gear","Напролом! · после ранения, передача × 10 (1d5)|Break through! · after wounding, gear × 10 (1d5)","",true);
+    }
+    if(role===8)add("sneak","Коварная атака · игнорировать 3 брони и 3 DR (1d5)|Sneak attack · bypass 3 armor and 3 DR (1d5)","",true);
+    add("mercy","Никакого нах милосердия! · урон [+]|No mercy! · damage [+]","advantage");
+    add("convoy","Валим по-злому! · таран [+]|Go hard! · ram [+]","advantage");
+    add("regroup","Собрались, нах! · исходящий урон [−]|Regroup! · outgoing damage [−]","disadvantage");
+    return options;
+  }
+  if(key==="combat"){
+    if(role===6)add("duel","Рэди, стэди, гоу! · встречная проверка от вплотную до средней, автоуспех|Ready, steady, go! · opposed, adjacent to medium, automatic success");
+    if(role===7)add("trick","Хитрый выстрел · 20% крита при промахе (1d5)|Trick shot · 20% critical on miss (1d5)","",true);
+    add("mark","Я хочу его скальп! · отмеченная цель [+]|I want their scalp! · marked target [+]","advantage");
+    add("tracer","Целеуказание! · цель Ганмастера [+]|Target designation! · Gunmaster’s target [+]","advantage");
+    add("drone","Дрон-разведчик · прямой огонь [+]|Scout drone · direct fire [+]","advantage");
+    add("weak","Эй, смотри! · попадание по технике становится критическим|Hey, look! · hit on vehicle becomes critical");
+    add("jam","Помехи · электронное наведение [−]|Jamming · electronic targeting [−]","disadvantage");
+  }
+  if(key==="combat"||key==="speed")add("stim","Мы тебя обязательно запомним! · стимулятор +15|We’ll remember you! · stimulant +15");
+  if(role===5&&key==="intellect")add("trade","Криптоторги · изменить баланс на ±3d10 × 1000|Crypto trading · change balance by ±3d10 × 1000");
+  if(role===6)add("ambush","Рэди, стэди, гоу! · проверка внезапности, опасен только критический провал|Ready, steady, go! · surprise only on critical failure");
+  add("admin","Администрирование · связь и РЭР/РЭБ [+]|Administration · linked and using SIGINT/EW [+]","advantage");
+  add("fear","Запугивание · провалена Мораль [−]|Intimidation · failed morale [−]","disadvantage");
+  add("hide","Зоркий глаз · прячусь от Сталкера далеко или экстремально [−]|Eagle eye · hiding from a Stalker at far or extreme range [−]","disadvantage");
+  return options;
+}
+function mountBullsEffects(c,key){
+  if(!isBulls(c?.playset)||key==="panic")return;
+  const form=modal.querySelector("form"),box=document.createElement("details");
+  form.elements.mode.closest("label").after(box);
+  const draw=()=>{
+    const options=bullsOptions(c,form.elements.checkKey?.value||key);
+    const active=options.filter(o=>c.bullsOngoing?.includes(o.id));
+    if(active.length)box.open=true;
+    box.innerHTML='<summary>'+bi("Эффекты плейсета|Playset effects")+'</summary><p class="muted">'+bi("Отметьте условия этого броска и уже действующие команды. Цена в скобках списывается с батареи.|Select conditions and orders already in effect for this roll. Costs in parentheses use your battery.")+'</p>'+
+      options.map(({id,label})=>'<label class="check"><input type="checkbox" name="bullsEffect" value="'+id+'" '+(active.some(o=>o.id===id)?"checked":"")+'><span>'+esc(label)+'</span></label>'+
+        (id==="gear"?number("bullsGear",1,1,99):id==="sneak"?number("bullsArmor",0,0,999)+number("bullsDR",0,0,999):"")).join("");
+  };
+  form.addEventListener("change",e=>{if(e.target.name==="checkKey")draw();});
+  draw();
+}
+function bullsEffect(c,key,data){
+  const selected=data.getAll("bullsEffect");
+  const effects=bullsOptions(c,key).filter(e=>selected.includes(e.id));
+  const has=id=>effects.some(e=>e.id===id);
+  const modes=new Set([data.get("mode"),...effects.map(e=>e.mode)]);
+  const mode=modes.has("advantage")===modes.has("disadvantage")?"normal":modes.has("advantage")?"advantage":"disadvantage";
+  const notes=effects.map(e=>e.label);
+  const changes={};
+  let bonus=has("stim")?15:0;
+  if(has("gear"))bonus+=10*n(data.get("bullsGear"),1,99);
+  if(has("sneak")){
+    const armor=Math.max(0,n(data.get("bullsArmor"))-3),dr=Math.max(0,n(data.get("bullsDR"))-3);
+    bonus-=armor+dr;
+    notes.push(t("bullsArmor")+" "+armor+", DR "+dr);
+  }
+  const cost=effects.filter(e=>e.cost).reduce(sum=>sum+die(5),0);
+  if(cost){
+    const charge=c.bullsCharge??(25+die(10)+die(10));
+    if(c.bullsLocked&&charge<cost){formError("bullsBlocked");return null;}
+    changes.bullsCharge=charge-cost;
+    notes.push(t("bullsCharge")+" "+charge+" − "+cost+" = "+changes.bullsCharge);
+    if(changes.bullsCharge<=0){
+      const result=die(10)-changes.bullsCharge;
+      notes.push(t("bullsBurnout")+" "+result+" · "+playsetRollDescription({label:"bullsBurnout",result}));
+      if(result<=2)changes.bullsCharge=result===1?1:0;
+      if(result===9)changes.bullsStressGain=1;
+      if(result===2)changes.bullsLocked=true;
+    }
+  }
+  return {mode,bonus,changes,notes,has};
+}
+function finishBulls(c,row,e){
+  if(!isBulls(c?.playset))return;
+  const failed=()=>["failure","criticalFailure"].includes(row.outcome);
+  if(e.has("duel")&&failed())row.outcome="success";
+  if(e.has("ambush"))e.notes.push(row.outcome==="criticalFailure"?bi("Застигнут врасплох|Surprised"):bi("Внезапности нет|Not surprised"));
+  if(e.has("trick")&&failed()){
+    const chance=die(100);
+    e.notes.push("d100 ≤ 20 · "+chance);
+    if(chance<=20)row.outcome="criticalSuccess";
+  }
+  if(e.has("weak")&&!failed())row.outcome="criticalSuccess";
+  if(row.label==="combat"&&row.outcome==="criticalSuccess"&&bullsClass(c.playset.characterClass)===bullsSkills[0]){
+    e.changes.bullsLegend=n((c.bullsLegend??0)+1,0,9999);
+    e.notes.push(t("bullsLegend")+" → "+e.changes.bullsLegend);
+  }
+  if(e.has("trade")){
+    const amount=(die(10)+die(10)+die(10))*1000*(failed()?-1:1);
+    e.changes.credits=n(c.credits+amount);
+    e.notes.push(t("credits")+" "+c.credits+" "+formulaModifier(amount)+" → "+e.changes.credits);
+  }
+  row.detail=[row.detail,...e.notes].filter(Boolean).join(" · ");
+}
+
+
 Object.assign(words,{
   honorificCustom:"Своё обращение или звание|Custom title or rank",honorificUnspecified:"Не указано|Not specified",
   honorificTitles:"Обращения|Titles",honorificRanks:"Звания|Ranks",
@@ -5648,7 +5853,7 @@ function connectCreationName(form,character) {
 
 async function createQuickCharacter(playset) {
   const c=draftCharacter(pick(classKeys),pick(coreStats));
-  if(playset)c.playset={...playset};
+  if(playset)c.playset={...playset,characterClass:isBulls(playset)?bi(pick(bullsSkills)[0]):playset.characterClass};
   c.gender=pick(Object.keys(characterGenders));
   c.honorific=quickHonorifics[c.gender];
   c.age=19+die(41);
@@ -5734,14 +5939,14 @@ function reviewCharacter(c,custom,currentStress="") {
   const note=text=>text?`<p class="muted">${text}</p>`:"";
   const pdf=c.playset?`<div class="actions"><strong dir="auto">${esc(c.playset.name)}</strong>${button("playsetSavePdf","playsetSave",c.playset.id)}</div>`:"";
   const formBody=`${pdf}${note(manualPlayset?t("playsetManualHelp"):bi(classes[c.role].name)+" · "+bi(classes[c.role].trauma))}
-    ${group("details",`${nameField(c.name||(c.generatedName?bi(c.generatedName):""))}<div class="grid">${manualPlayset?input("playsetClass",c.playset.characterClass,"text",'maxlength="120"'):""}${characterIdentityFields(c)}${demographicFields(c)}</div>
+    ${group("details",`${nameField(c.name||(c.generatedName?bi(c.generatedName):""))}<div class="grid">${manualPlayset||isBulls(c.playset)?playsetClassField(c):""}${characterIdentityFields(c)}${demographicFields(c)}</div>
       <label class="portrait-toggle"><input type="checkbox" name="makePortrait" aria-controls="creation-portrait" ${c.appearance?"checked":""}>${t("portraitCreate")}</label>
       <div id="creation-portrait" hidden></div>`)}
     ${group("status",`${note(manualPlayset?"":t("startingHealthRule")+" "+fillMessage("startingWoundsRule",classes[c.role].wounds))}
       <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${stressFields(c,currentStress)}</div>`)}
     ${group("stats",`${note(manualPlayset?"":t(custom?"manualHelp":"startingRollHelp")+" "+t("startingStatsRule"))}${scoreFields(coreStats)}`)}
     ${group("saves",`${note(manualPlayset?"":t("startingSavesRule"))}${scoreFields(attributes.slice(4))}`)}
-    <details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
+    ${classSkillsPanel(c,true)}<details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
     ${note((manualPlayset?"":t("startingSkills_"+c.role)+" ")+t("skillsHelp"))}${skillChecklist(c,true)}</details>
     ${group("gear",`${note(manualPlayset?"":t("startingCreditsRule")+" "+t("startingGearRule"))}${creditInput(c.credits)}${startingGearMarkup(c)}`)}
     <div id="custom-stats-warning" hidden><p><strong>${t("startingOutliers")}</strong></p><ul id="custom-stats-help"></ul>
@@ -5753,7 +5958,7 @@ function reviewCharacter(c,custom,currentStress="") {
     readCreationName(c,form);
     readDemographics(c,data);
     readCharacterIdentity(c,data);
-    if(manualPlayset)c.playset.characterClass=normalizePlaysetName(data.get("playsetClass"));
+    if(manualPlayset||isBulls(c.playset))c.playset.characterClass=normalizePlaysetName(data.get("playsetClass"));
     c.skills=data.getAll("startingSkill");
     assignStartingGear(c,c.gear,data);
     if(custom) c.stats=readManualStats(data);
@@ -5801,6 +6006,7 @@ function reviewCharacter(c,custom,currentStress="") {
   }
 }
 async function openNew(record) {
+  if(isBulls(record.playset))record.bullsCharge??=25+die(10)+die(10);
   await persist(record,false);
   current=record; mainView="profile";tab="sheet";catalogQuery="";crewPages.clear();
   render({top:true});
@@ -5833,7 +6039,7 @@ function changeCharacter(change,repaint=true) {
 function editDetails() {
   const c=current;
   modalForm(t("details"),`<div class="grid">${input("name",c.name||nameOf(c),"text","maxlength=120")}
-    ${c.playset?input("playsetClass",c.playset.characterClass,"text",'maxlength="120"'):""}
+    ${c.playset?playsetClassField(c):""}
     ${characterIdentityFields(c)}${input("player",c.player)}${demographicFields(c)}
     <label>${t("status")}<select name="status">${statuses.map(key=>option(key,key,c.status)).join("")}</select></label>
     ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}
@@ -5937,7 +6143,7 @@ function printCharacter() {
   ${attributes.map(key=>line(key,c.stats[key])).join("")}</div><h2>${t("numbers")}</h2><div class="print-grid">
   ${line("health",c.health+"/"+c.maxHealth)}${line("wounds",c.wounds+"/"+c.maxWounds)}${line("stress",c.stress+" / "+t("minStress")+" "+c.minStress)}
   ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
-  <h2>${t("skills")}</h2><p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
+  <h2>${t("skills")}</h2>${playsetSkillLines(c).map(line=>`<p>${esc(line)}</p>`).join("")}<p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
   ${c.gear.map(item=>`<p>${esc(itemName(item))} ×${item.qty}${item.ammo?" · "+t("ammo")+" "+item.ammo:""}</p>`).join("")}
   ${(c.implants??[]).map(item=>line("implants",implantSheetLine(item))).join("")}
   ${(c.questPatches||[]).map(patch=>line("questPatches",[patch.name,patch.desc].filter(Boolean).join(" · "))).join("")}
@@ -6144,7 +6350,7 @@ async function handleAction(event) {
         catch {formError("portraitError");break;}
         const {gear,playset}=draft;
         draft=draftCharacter(el.dataset.role,draftBoost);
-        if(playset)draft.playset=playset;
+        if(playset)draft.playset={...playset,characterClass:previous.get("playsetClass")??playset.characterClass};
         readCreationName(draft,form);
         readDemographics(draft,previous);
         readCharacterIdentity(draft,previous);
@@ -6336,6 +6542,10 @@ document.addEventListener("change",async event=>{
     if(el.id==="crew-filter"){statusFilter=el.value;crewPages.clear();await loadCrew();}
     if(el.id==="map-picker"){const id=el.value;const chosen=await mapIO("maps","get",id);
       if($("#map-picker")?.value===id){map=chosen;selectedToken="";enemyPlacement=null;mapZoom=1;drawMap();}}
+    if(el.id==="sheet-bulls-class" && isBulls(current?.playset)){
+      const name=el.value;
+      await changeCharacter(c=>{c.playset.characterClass=name;});
+    }
     if(el.dataset.skill && current) {
       const key=el.dataset.skill, checked=el.checked;
       await changeCharacter(c=>{const list=new Set(c.skills);if(checked)list.add(key);else list.delete(key);c.skills=[...list];},false);

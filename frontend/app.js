@@ -112,7 +112,7 @@ function connectCreationName(form,character) {
 
 async function createQuickCharacter(playset) {
   const c=draftCharacter(pick(classKeys),pick(coreStats));
-  if(playset)c.playset={...playset};
+  if(playset)c.playset={...playset,characterClass:isBulls(playset)?bi(pick(bullsSkills)[0]):playset.characterClass};
   c.gender=pick(Object.keys(characterGenders));
   c.honorific=quickHonorifics[c.gender];
   c.age=19+die(41);
@@ -198,14 +198,14 @@ function reviewCharacter(c,custom,currentStress="") {
   const note=text=>text?`<p class="muted">${text}</p>`:"";
   const pdf=c.playset?`<div class="actions"><strong dir="auto">${esc(c.playset.name)}</strong>${button("playsetSavePdf","playsetSave",c.playset.id)}</div>`:"";
   const formBody=`${pdf}${note(manualPlayset?t("playsetManualHelp"):bi(classes[c.role].name)+" · "+bi(classes[c.role].trauma))}
-    ${group("details",`${nameField(c.name||(c.generatedName?bi(c.generatedName):""))}<div class="grid">${manualPlayset?input("playsetClass",c.playset.characterClass,"text",'maxlength="120"'):""}${characterIdentityFields(c)}${demographicFields(c)}</div>
+    ${group("details",`${nameField(c.name||(c.generatedName?bi(c.generatedName):""))}<div class="grid">${manualPlayset||isBulls(c.playset)?playsetClassField(c):""}${characterIdentityFields(c)}${demographicFields(c)}</div>
       <label class="portrait-toggle"><input type="checkbox" name="makePortrait" aria-controls="creation-portrait" ${c.appearance?"checked":""}>${t("portraitCreate")}</label>
       <div id="creation-portrait" hidden></div>`)}
     ${group("status",`${note(manualPlayset?"":t("startingHealthRule")+" "+fillMessage("startingWoundsRule",classes[c.role].wounds))}
       <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${stressFields(c,currentStress)}</div>`)}
     ${group("stats",`${note(manualPlayset?"":t(custom?"manualHelp":"startingRollHelp")+" "+t("startingStatsRule"))}${scoreFields(coreStats)}`)}
     ${group("saves",`${note(manualPlayset?"":t("startingSavesRule"))}${scoreFields(attributes.slice(4))}`)}
-    <details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
+    ${classSkillsPanel(c,true)}<details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
     ${note((manualPlayset?"":t("startingSkills_"+c.role)+" ")+t("skillsHelp"))}${skillChecklist(c,true)}</details>
     ${group("gear",`${note(manualPlayset?"":t("startingCreditsRule")+" "+t("startingGearRule"))}${creditInput(c.credits)}${startingGearMarkup(c)}`)}
     <div id="custom-stats-warning" hidden><p><strong>${t("startingOutliers")}</strong></p><ul id="custom-stats-help"></ul>
@@ -217,7 +217,7 @@ function reviewCharacter(c,custom,currentStress="") {
     readCreationName(c,form);
     readDemographics(c,data);
     readCharacterIdentity(c,data);
-    if(manualPlayset)c.playset.characterClass=normalizePlaysetName(data.get("playsetClass"));
+    if(manualPlayset||isBulls(c.playset))c.playset.characterClass=normalizePlaysetName(data.get("playsetClass"));
     c.skills=data.getAll("startingSkill");
     assignStartingGear(c,c.gear,data);
     if(custom) c.stats=readManualStats(data);
@@ -265,6 +265,7 @@ function reviewCharacter(c,custom,currentStress="") {
   }
 }
 async function openNew(record) {
+  if(isBulls(record.playset))record.bullsCharge??=25+die(10)+die(10);
   await persist(record,false);
   current=record; mainView="profile";tab="sheet";catalogQuery="";crewPages.clear();
   render({top:true});
@@ -297,7 +298,7 @@ function changeCharacter(change,repaint=true) {
 function editDetails() {
   const c=current;
   modalForm(t("details"),`<div class="grid">${input("name",c.name||nameOf(c),"text","maxlength=120")}
-    ${c.playset?input("playsetClass",c.playset.characterClass,"text",'maxlength="120"'):""}
+    ${c.playset?playsetClassField(c):""}
     ${characterIdentityFields(c)}${input("player",c.player)}${demographicFields(c)}
     <label>${t("status")}<select name="status">${statuses.map(key=>option(key,key,c.status)).join("")}</select></label>
     ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}
@@ -401,7 +402,7 @@ function printCharacter() {
   ${attributes.map(key=>line(key,c.stats[key])).join("")}</div><h2>${t("numbers")}</h2><div class="print-grid">
   ${line("health",c.health+"/"+c.maxHealth)}${line("wounds",c.wounds+"/"+c.maxWounds)}${line("stress",c.stress+" / "+t("minStress")+" "+c.minStress)}
   ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
-  <h2>${t("skills")}</h2><p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
+  <h2>${t("skills")}</h2>${playsetSkillLines(c).map(line=>`<p>${esc(line)}</p>`).join("")}<p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
   ${c.gear.map(item=>`<p>${esc(itemName(item))} ×${item.qty}${item.ammo?" · "+t("ammo")+" "+item.ammo:""}</p>`).join("")}
   ${(c.implants??[]).map(item=>line("implants",implantSheetLine(item))).join("")}
   ${(c.questPatches||[]).map(patch=>line("questPatches",[patch.name,patch.desc].filter(Boolean).join(" · "))).join("")}
@@ -608,7 +609,7 @@ async function handleAction(event) {
         catch {formError("portraitError");break;}
         const {gear,playset}=draft;
         draft=draftCharacter(el.dataset.role,draftBoost);
-        if(playset)draft.playset=playset;
+        if(playset)draft.playset={...playset,characterClass:previous.get("playsetClass")??playset.characterClass};
         readCreationName(draft,form);
         readDemographics(draft,previous);
         readCharacterIdentity(draft,previous);
@@ -800,6 +801,10 @@ document.addEventListener("change",async event=>{
     if(el.id==="crew-filter"){statusFilter=el.value;crewPages.clear();await loadCrew();}
     if(el.id==="map-picker"){const id=el.value;const chosen=await mapIO("maps","get",id);
       if($("#map-picker")?.value===id){map=chosen;selectedToken="";enemyPlacement=null;mapZoom=1;drawMap();}}
+    if(el.id==="sheet-bulls-class" && isBulls(current?.playset)){
+      const name=el.value;
+      await changeCharacter(c=>{c.playset.characterClass=name;});
+    }
     if(el.dataset.skill && current) {
       const key=el.dataset.skill, checked=el.checked;
       await changeCharacter(c=>{const list=new Set(c.skills);if(checked)list.add(key);else list.delete(key);c.skills=[...list];},false);

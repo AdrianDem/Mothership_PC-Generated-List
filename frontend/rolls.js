@@ -100,12 +100,17 @@ function updateDiceHistory() {
   $("#free-history").innerHTML=panel("history",history(current?.history||freeRolls));
 }
 const hiddenDeath=new Map();
-async function recordRoll(row, character, applyStress=false) {
+async function recordRoll(row, character, applyStress=false, effects=null) {
   row.rolledAt??=Date.now();
   row.skill??="";
   if(character){
     await changeCharacter(record=>{
       if(applyStress)record.stress=stressAfter(row,record);
+      if(effects){
+        const {bullsStressGain,...changes}=effects.changes;
+        if(bullsStressGain)record.stress=Math.min(STRESS_LIMIT,record.stress+bullsStressGain);
+        Object.assign(record,changes);
+      }
       record.history=[row,...record.history].slice(0,40);
     },false);
     if(mainView==="profile")renderProfile();
@@ -135,19 +140,23 @@ function rollCheck(key,weapon) {
     const base=choices&&c?c.stats[checkedKey]+implantRollBonus(c,checkedKey):rating;
     const skillKey=data.get("skill");
     const skill=own(skills,skillKey)?skillKey:"";
-    const target=(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0)+Number(data.get("flatModifier")||0);
-    const row=makeCheck(checkedKey,target,data.get("mode"));
+    const effects=bullsEffect(c,checkedKey,data);
+    if(!effects)return false;
+    const target=effects.bonus+(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0)+Number(data.get("flatModifier")||0);
+    const row=makeCheck(checkedKey,target,effects.mode);
     row.skill=skill;
     row.detail=[weapon?itemName(weapon):"",row.detail,!panic?implantRollDetail(c,checkedKey):""].filter(Boolean).join(" · ");
+    finishBulls(c,row,effects);
     const failed=["failure","criticalFailure"].includes(row.outcome);
     const extra=rest&&c?`<p>${t("restChange")} · ${stressAfter(row,c)-c.stress}</p>`:
       (c&&failed?`<p>${t(c.stress<STRESS_LIMIT?"addStress":"overflow")}</p>`:"");
-    await recordRoll(row,c,!panic);
+    await recordRoll(row,c,!panic,effects);
     const controls=(row.outcome==="criticalFailure"?button("panic","check","panic","primary"):"")+
       (row.outcome==="panicHit"?`<p><a target="_blank" rel="noopener" href="https://www.mothershiprpg.ru/rules/panic.html">${t("panicTable")}</a></p>`:"");
     displayRoll(row,extra,controls);
     return false;
   },"","roll");
+  mountBullsEffects(c,key);
   const implantHint=$("#implant-check-detail");
   if(implantHint){
     const show=()=>{
@@ -178,14 +187,18 @@ function damageRoll(weaponId="") {
     ${c?"":`<div id="unarmed-strength" hidden>${number("strength",30,0,999)}</div>`}`+rollMode(),async data=>{
     const choice=data.get("weapon"), selected=variants.find(v=>v.id===choice);
     const formula=choice==="custom"?String(data.get("damageFormula")).trim():selected.formula;
-    const row=damageValue(formula,c?.stats.strength??n(data.get("strength"),0,999),data.get("mode"),Number(data.get("flatModifier"))+implantRollBonus(c,"damageRoll"));
+    const effects=bullsEffect(c,"damageRoll",data);
+    if(!effects)return false;
+    const row=damageValue(formula,c?.stats.strength??n(data.get("strength"),0,999),effects.mode,effects.bonus+Number(data.get("flatModifier"))+implantRollBonus(c,"damageRoll"));
     if(!row){formError("invalidDice");return false;}
     row.detail=[row.detail,implantRollDetail(c,"damageRoll")].filter(Boolean).join(" · ");
     row.label=choice==="unarmed"?"unarmed":selected?.name||"damageRoll";
-    await recordRoll(row,c);
+    finishBulls(c,row,effects);
+    await recordRoll(row,c,false,effects);
     displayRoll(row);
     return false;
   },"","roll");
+  mountBullsEffects(c,"damageRoll");
   const picker=modal.querySelector("[name=weapon]");
   const update=()=>{
     $("#custom-damage").hidden=picker.value!=="custom";

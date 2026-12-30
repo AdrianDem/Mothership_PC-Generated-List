@@ -150,7 +150,7 @@ async function loadPlaysetLibrary() {
     const sizes=new Intl.NumberFormat(language,{style:"unit",unit:"megabyte",maximumFractionDigits:2});
     list.innerHTML=rows.map(row=>`<article><h3 dir="auto">${esc(row.name)}</h3>
       <p class="muted" dir="auto">${esc(row.filename)} · ${sizes.format(row.size/1024/1024)}</p>
-      <div class="actions">${button("playsetSavePdf","playsetSave",row.id)}${button("playsetRename","playsetRename",row.id)}${button("remove","playsetRemove",row.id,"danger")}</div>
+      ${skillLibrary(row)}<div class="actions">${button("playsetSavePdf","playsetSave",row.id)}${button("playsetRename","playsetRename",row.id)}${button("remove","playsetRemove",row.id,"danger")}</div>
     </article>`).join("")||`<p class="muted">${t("playsetEmpty")}</p>`;
   }catch(error){
     if(list.isConnected)list.textContent=t("storageError");

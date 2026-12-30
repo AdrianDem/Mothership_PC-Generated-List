@@ -122,6 +122,12 @@ function normalize(v) {
   if(v.controller==="gm")c.controller="gm";
   const playset=normalizePlayset(v.playset);
   if(playset)c.playset=playset;
+  if(isBulls(playset)){
+    if(Number.isFinite(v.bullsCharge))c.bullsCharge=n(v.bullsCharge,-9999,9999);
+    c.bullsLegend=n(v.bullsLegend,0,9999);
+    c.bullsLocked=v.bullsLocked===true;
+    c.bullsOngoing=bullsOngoing.filter(id=>Array.isArray(v.bullsOngoing)&&v.bullsOngoing.includes(id));
+  }
   for (const key of ["name","player","pronouns","honorific","generatedName","trinket","patch","trinketPair","patchPair"]) c[key]=str(v[key],240);
   for (const key of ["notes","conditions","training"]) c[key]=str(v[key]);
   c.age=normalizeAge(v.age);
