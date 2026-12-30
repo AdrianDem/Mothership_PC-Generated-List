@@ -1,6 +1,6 @@
 {
   "name": "flight-ledger-desktop",
-  "version": "1.0.7+13",
+  "version": "1.0.7+14",
   "private": true,
   "scripts": {
     "prepare": "node prepare.mjs",

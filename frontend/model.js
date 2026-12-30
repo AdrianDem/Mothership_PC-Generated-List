@@ -146,6 +146,7 @@ function normalize(v) {
   for (const key of ["armor","credits","score"]) c[key]=n(v[key]);
   c.implants=normalizeImplants(v.implants);
   c.questPatches=normalizeQuestPatches(v.questPatches);
+  c.userSkills=normalizeUserSkills(v.userSkills);
   c.skills=Array.isArray(v.skills) ? [...new Set(v.skills.filter(key=>own(skills,key)))] : [];
   c.gear=Array.isArray(v.gear) ? v.gear.filter(item=>item&&typeof item==="object").map(item=>({
     id:uuid(),key:own(items,item.key)?item.key:"",name:str(item.name,240),desc:str(item.desc,4000),
@@ -155,6 +156,7 @@ function normalize(v) {
     label:str(row.label,200), mode:str(row.mode,24), result:str(row.result,64), detail:str(row.detail,2000), target:Number.isFinite(row.target)?row.target:null,
     outcome:str(row.outcome,32),terms:Array.isArray(row.terms)?row.terms.slice(0,2).map(value=>n(value,1,20)):[],
     rolledAt:validRollTime(row.rolledAt)?row.rolledAt:null,
+    customSkill:str(row.customSkill,150),
     skill:row.skill===""||own(skills,row.skill)?row.skill:null
   })) : [];
   return c;

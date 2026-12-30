@@ -205,7 +205,7 @@ function reviewCharacter(c,custom,currentStress="") {
       <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${stressFields(c,currentStress)}</div>`)}
     ${group("stats",`${note(manualPlayset?"":t(custom?"manualHelp":"startingRollHelp")+" "+t("startingStatsRule"))}${scoreFields(coreStats)}`)}
     ${group("saves",`${note(manualPlayset?"":t("startingSavesRule"))}${scoreFields(attributes.slice(4))}`)}
-    ${classSkillsPanel(c,true)}<details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
+    ${classSkillsPanel(c,true)}${userSkillsPanel(c,true)}<details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
     ${note((manualPlayset?"":t("startingSkills_"+c.role)+" ")+t("skillsHelp"))}${skillChecklist(c,true)}</details>
     ${group("gear",`${note(manualPlayset?"":t("startingCreditsRule")+" "+t("startingGearRule"))}${creditInput(c.credits)}${startingGearMarkup(c)}`)}
     <div id="custom-stats-warning" hidden><p><strong>${t("startingOutliers")}</strong></p><ul id="custom-stats-help"></ul>
@@ -218,6 +218,7 @@ function reviewCharacter(c,custom,currentStress="") {
     readDemographics(c,data);
     readCharacterIdentity(c,data);
     if(manualPlayset||isBulls(c.playset))c.playset.characterClass=normalizePlaysetName(data.get("playsetClass"));
+    c.userSkills=readUserSkills(data);
     c.skills=data.getAll("startingSkill");
     assignStartingGear(c,c.gear,data);
     if(custom) c.stats=readManualStats(data);
@@ -402,7 +403,7 @@ function printCharacter() {
   ${attributes.map(key=>line(key,c.stats[key])).join("")}</div><h2>${t("numbers")}</h2><div class="print-grid">
   ${line("health",c.health+"/"+c.maxHealth)}${line("wounds",c.wounds+"/"+c.maxWounds)}${line("stress",c.stress+" / "+t("minStress")+" "+c.minStress)}
   ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
-  <h2>${t("skills")}</h2>${playsetSkillLines(c).map(line=>`<p>${esc(line)}</p>`).join("")}<p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
+  <h2>${t("skills")}</h2>${[...userSkillLines(c),...playsetSkillLines(c)].map(line=>`<p>${esc(line)}</p>`).join("")}<p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
   ${c.gear.map(item=>`<p>${esc(itemName(item))} ×${item.qty}${item.ammo?" · "+t("ammo")+" "+item.ammo:""}</p>`).join("")}
   ${(c.implants??[]).map(item=>line("implants",implantSheetLine(item))).join("")}
   ${(c.questPatches||[]).map(patch=>line("questPatches",[patch.name,patch.desc].filter(Boolean).join(" · "))).join("")}
@@ -569,6 +570,17 @@ async function handleAction(event) {
   pending=true;
   try {
     switch(action) {
+      case "newDraftSkill":{
+        const list=modal.querySelector("[data-user-list]");
+        list.insertAdjacentHTML("beforeend",userSkillFields(presetUserSkill(value),true));
+        list.lastElementChild.querySelector("input").focus();
+        break;
+      }
+      case "dropDraftSkill":el.closest("[data-user-row]").remove();break;
+      case "newUserSkill":editUserSkill(null,presetUserSkill(value));break;
+      case "editUserSkill":editUserSkill(Number(value),current.userSkills[value]);break;
+      case "removeUserSkill":modalForm(t("remove"),esc(current.userSkills[value].name),async()=>{await changeCharacter(c=>c.userSkills.splice(Number(value),1));},"","remove");break;
+      case "userSkillRoll":rollUserSkill(current.userSkills[value]);break;
       case "nav": setMobileMenu(false);mainView=value;if(value==="crew")crewPages.clear();render({top:true});break;
       case "locale": setMobileMenu(false);language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
       case "checkUpdates": await checkUpdates();break;
@@ -613,6 +625,7 @@ async function handleAction(event) {
         readCreationName(draft,form);
         readDemographics(draft,previous);
         readCharacterIdentity(draft,previous);
+        draft.userSkills=readUserSkills(previous);
         draft.skills=previous.getAll("startingSkill");
         assignStartingGear(draft,gear,previous);
         Object.assign(draft,portrait);

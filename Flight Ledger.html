@@ -24,7 +24,7 @@ SOFTWARE.
 
 
 -->
-<html lang="ru" data-version="1.0.7.13">
+<html lang="ru" data-version="1.0.7.14">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -352,7 +352,7 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 <div id="theme-wallpaper" aria-hidden="true" hidden></div>
 <div class="shell">
 <aside class="side">
-  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.7.13</small></div></div>
+  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.7.14</small></div></div>
   <button type="button" class="mobile-menu-toggle" id="mobile-menu-toggle" aria-controls="side-controls" aria-expanded="false"><span aria-hidden="true">☰</span><span id="mobile-menu-label"></span></button>
   <button type="button" class="mobile-menu-scrim" id="mobile-menu-scrim" tabindex="-1"></button>
   <div class="side-controls" id="side-controls">
@@ -604,6 +604,7 @@ function normalize(v) {
   for (const key of ["armor","credits","score"]) c[key]=n(v[key]);
   c.implants=normalizeImplants(v.implants);
   c.questPatches=normalizeQuestPatches(v.questPatches);
+  c.userSkills=normalizeUserSkills(v.userSkills);
   c.skills=Array.isArray(v.skills) ? [...new Set(v.skills.filter(key=>own(skills,key)))] : [];
   c.gear=Array.isArray(v.gear) ? v.gear.filter(item=>item&&typeof item==="object").map(item=>({
     id:uuid(),key:own(items,item.key)?item.key:"",name:str(item.name,240),desc:str(item.desc,4000),
@@ -613,6 +614,7 @@ function normalize(v) {
     label:str(row.label,200), mode:str(row.mode,24), result:str(row.result,64), detail:str(row.detail,2000), target:Number.isFinite(row.target)?row.target:null,
     outcome:str(row.outcome,32),terms:Array.isArray(row.terms)?row.terms.slice(0,2).map(value=>n(value,1,20)):[],
     rolledAt:validRollTime(row.rolledAt)?row.rolledAt:null,
+    customSkill:str(row.customSkill,150),
     skill:row.skill===""||own(skills,row.skill)?row.skill:null
   })) : [];
   return c;
@@ -980,13 +982,13 @@ function skillChecklist(c,draft=false) {
   }).join("")}</div>`)).join("");
 }
 function renderSkills(c) {
-  main.insertAdjacentHTML("beforeend",classSkillsPanel(c)+(isBulls(c.playset)?`<section class="panel" data-bulls-resources>${bullsResources(c)}</section>`:"")+`<p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>`+skillChecklist(c));
+  main.insertAdjacentHTML("beforeend",userSkillsPanel(c)+classSkillsPanel(c)+(isBulls(c.playset)?`<section class="panel" data-bulls-resources>${bullsResources(c)}</section>`:"")+`<p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>`+skillChecklist(c));
 }
 function history(rows) {
   const dateTime=new Intl.DateTimeFormat(language,{dateStyle:"short",timeStyle:"medium"});
   return `<div class="list">${rows.map(row=>{
     const date=validRollTime(row.rolledAt)?new Date(row.rolledAt):null;
-    const skill=own(skills,row.skill)?`${bi(skills[row.skill].name)} +${skills[row.skill].bonus}`:row.skill===""?t("noSkill"):"";
+    const skill=row.customSkill?row.customSkill:own(skills,row.skill)?`${bi(skills[row.skill].name)} +${skills[row.skill].bonus}`:row.skill===""?t("noSkill"):"";
     const mode=modes.includes(row.mode)?t(row.mode):"";
     const metadata=`${date?`<time datetime="${date.toISOString()}">${esc(dateTime.format(date))}</time>`:""}
       ${mode?`<span>${esc(mode)}</span>`:""}${skill?`<span>${esc(skill)}</span>`:""}`;
@@ -1641,7 +1643,8 @@ function rollDescription(row) {
 }
 function rollMenu() {
   const types=["statRoll","saveRoll","damageRoll","woundRoll","panic","otherRoll"];
-  return `<div class="roll-grid">${types.map(key=>button(key,"rollType",key)).join("")}</div>`;
+  const custom=(current?.userSkills??[]).map((x,i)=>x.target?`<button type="button" data-action="userSkillRoll" data-value="${i}">${esc(userSkillLabel(x))}</button>`:"").join("");
+  return `<div class="roll-grid">${types.map(key=>button(key,"rollType",key)).join("")}${custom}</div>`;
 }
 const rollMode=()=>`<label>${t("modifier")}<select name="mode">${modeOptions("normal")}</select></label>`;
 const rollCharacterHeading=c=>c?`<p class="muted">${esc(nameOf(c))}</p>`:"";
@@ -1680,7 +1683,7 @@ function rollCheck(key,weapon) {
   const rating=c?(panic?c.stress:rest?restTarget(c)+implantRollBonus(c,key):c.stats[key]===undefined?undefined:c.stats[key]+implantRollBonus(c,key)):null;
   const manual=!c?number(panic?"stress":"target",panic?2:30,0,panic?STRESS_LIMIT:999):"";
   const skillSelect=c&&!panic&&!rest?`<label>${t("skillBonus")}<select name="skill">${option("","noSkill")}
-    ${c.skills.map(id=>option(id,bi(skills[id].name)+" +"+skills[id].bonus)).join("")}</select></label>`:"";
+    ${c.skills.map(id=>option(id,bi(skills[id].name)+" +"+skills[id].bonus)).join("")}${(c.userSkills??[]).map((x,i)=>x.target?"":'<option value="custom-'+i+'">'+esc(userSkillLabel(x))+'</option>').join("")}</select></label>`:"";
   modalForm(weapon?t("weaponAttack")+" · "+itemName(weapon):t(key),rollCharacterHeading(c)+selector+manual+
     (weapon?weaponNotes(weapon)+number("flatModifier",0,-99999,99999):"")+
     (rating!==undefined&&rating!==null?`<p>${t(panic?"stress":"target")} · ${rating}</p>`:"")+
@@ -1690,11 +1693,13 @@ function rollCheck(key,weapon) {
     const base=choices&&c?c.stats[checkedKey]+implantRollBonus(c,checkedKey):rating;
     const skillKey=data.get("skill");
     const skill=own(skills,skillKey)?skillKey:"";
+    const custom=c?.userSkills?.find((x,i)=>!x.target&&skillKey==="custom-"+i);
     const effects=bullsEffect(c,checkedKey,data);
     if(!effects)return false;
-    const target=effects.bonus+(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0)+Number(data.get("flatModifier")||0);
+    const target=(custom?.value??0)+effects.bonus+(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0)+Number(data.get("flatModifier")||0);
     const row=makeCheck(checkedKey,target,effects.mode);
     row.skill=skill;
+    if(custom){row.customSkill=userSkillLabel(custom);row.detail+=" · "+row.customSkill;}
     row.detail=[weapon?itemName(weapon):"",row.detail,!panic?implantRollDetail(c,checkedKey):""].filter(Boolean).join(" · ");
     finishBulls(c,row,effects);
     const failed=["failure","criticalFailure"].includes(row.outcome);
@@ -1966,7 +1971,7 @@ function characterPdfSections(c) {
     {title:t("numbers"),grid:values([["health",c.health+"/"+c.maxHealth],["wounds",c.wounds+"/"+c.maxWounds],
       ["stressCurrent",c.stress],["minStress",c.minStress],["stressLimit",STRESS_LIMIT],["armor",c.armor],["credits",formatCredits(c.credits)]])},
     {title:t("trauma"),lines:[bi(classes[c.role].trauma)]},
-    {title:t("skills"),lines:[...playsetSkillLines(c),...c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus)]},
+    {title:t("skills"),lines:[...userSkillLines(c),...playsetSkillLines(c),...c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus)]},
     {title:t("gear"),lines:c.gear.map(item=>{
       const formula=item.damageFormula||damageByItem[item.key];
       return itemName(item)+" ×"+item.qty+(item.ammo?" · "+t("ammo")+" "+item.ammo:"")+(formula?" · "+t("damage")+" "+formula:"")+
@@ -5740,6 +5745,76 @@ function finishBulls(c,row,e){
 
 
 Object.assign(words,{
+  userSkills:"Свои навыки|Custom skills",newUserSkill:"Создать свой навык|Create custom skill",
+  userSkillName:"Название навыка|Skill name",userSkillValue:"Значение|Value",userSkillDesc:"Описание|Description",
+  skillTarget:"Свой порог d100|Standalone d100 target",skillAdd:"Бонус к проверке|Check bonus",
+  userSkillHelp:"Выберите готовое название или введите своё. Бонус прибавляется к характеристике. Для отдельной проверки укажите порог и бросайте из листа навыков.|Choose a preset or enter a name. A bonus adds to a stat. For a standalone check, set a target and roll from the skill sheet.",
+  userSkillKind:"Тип проверки|Check type",userSkillMissing:"Укажите название навыка.|Enter a skill name."
+});
+const bullsPresets=["Лидерство|Leadership","Вождение|Driving","Инстинкт|Instinct","Мораль|Morale","Скрытность|Stealth","Дипломатия|Diplomacy"];
+function normalizeUserSkills(list){
+  if(!Array.isArray(list))return [];
+  return list.filter(x=>x&&str(x.name,100).trim()).map(x=>({
+    name:str(x.name,100).trim(),desc:str(x.desc,500).trim(),target:x.target===true,
+    value:n(x.value,x.target===true?0:-999,x.target===true?100:999)
+  }));
+}
+const userSkillLabel=x=>x.name+" · "+(x.target?"d100 < "+x.value:(x.value>=0?"+":"")+x.value);
+const userSkillLines=c=>(c.userSkills??[]).map(x=>userSkillLabel(x)+(x.desc?" · "+x.desc:""));
+function userSkillFields(x={},draft=false){
+  return '<fieldset data-user-row>'+input("userSkillName",x.name,"text",'required pattern=".*\\S.*" maxlength="100"')+
+    '<div class="grid"><label>'+t("userSkillKind")+'<select name="userSkillKind">'+option("bonus","skillAdd",x.target?"target":"bonus")+option("target","skillTarget",x.target?"target":"bonus")+'</select></label>'+
+    number("userSkillValue",x.value??0,x.target?0:-999,x.target?100:999)+'</div>'+input("userSkillDesc",x.desc,"text",'maxlength="500"')+
+    (draft?button("remove","dropDraftSkill"):"")+'</fieldset>';
+}
+function readUserSkills(data){
+  const kinds=data.getAll("userSkillKind"),values=data.getAll("userSkillValue"),descs=data.getAll("userSkillDesc");
+  return normalizeUserSkills(data.getAll("userSkillName").map((name,i)=>({name,value:values[i],desc:descs[i],target:kinds[i]==="target"})));
+}
+function userSkillsPanel(c,draft=false){
+  const list=c.userSkills??[],action=draft?"newDraftSkill":"newUserSkill";
+  const presets=isBulls(c.playset)?bullsPresets.map((pair,i)=>button(bi(pair),action,String(i))).join(""):"";
+  return '<section class="panel"><h3>'+t("userSkills")+'</h3><p class="muted">'+t("userSkillHelp")+'</p><div class="actions">'+button("newUserSkill",action,"","primary")+presets+'</div><div data-user-list>'+
+    list.map((x,i)=>draft?userSkillFields(x,true):'<article><strong>'+esc(userSkillLabel(x))+'</strong><p>'+esc(x.desc)+'</p><div class="actions">'+(x.target?button("roll","userSkillRoll",i):"")+button("edit","editUserSkill",i)+button("remove","removeUserSkill",i,"danger")+'</div></article>').join("")+'</div></section>';
+}
+function presetUserSkill(value){
+  return value===""?{}:{name:bi(bullsPresets[value]),target:["0","2","3"].includes(value)};
+}
+function editUserSkill(index,x){
+  modalForm(t(index===null?"newUserSkill":"edit"),userSkillFields(x),async data=>{
+    const [item]=readUserSkills(data);
+    if(!item){formError("userSkillMissing");return false;}
+    await changeCharacter(c=>{
+      c.userSkills??=[];
+      if(index===null)c.userSkills.push(item);
+      else c.userSkills[index]=item;
+    });
+  });
+}
+function rollUserSkill(x){
+  const c=current;
+  modalForm(x.name,'<p>'+esc(userSkillLabel(x))+'</p>'+rollMode(),async data=>{
+    const effects=bullsEffect(c,"userCheck",data);
+    const row=makeCheck("userSkills",x.value,effects.mode);
+    row.customSkill=userSkillLabel(x);
+    finishBulls(c,row,effects);
+    row.detail=x.name+" · "+row.detail;
+    await recordRoll(row,c,true,effects);
+    displayRoll(row);
+    return false;
+  },"","roll");
+  mountBullsEffects(c,"userCheck");
+}
+document.addEventListener("change",e=>{
+  if(e.target.name!=="userSkillKind")return;
+  const field=e.target.closest("fieldset").querySelector("[name=userSkillValue]");
+  const target=e.target.value==="target";
+  field.min=target?0:-999;
+  field.max=target?100:999;
+});
+
+
+Object.assign(words,{
   honorificCustom:"Своё обращение или звание|Custom title or rank",honorificUnspecified:"Не указано|Not specified",
   honorificTitles:"Обращения|Titles",honorificRanks:"Звания|Ranks",
   pronounsCustom:"Другие местоимения|Custom pronouns",pronounsUnspecified:"Не указаны|Not specified",
@@ -5946,7 +6021,7 @@ function reviewCharacter(c,custom,currentStress="") {
       <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${stressFields(c,currentStress)}</div>`)}
     ${group("stats",`${note(manualPlayset?"":t(custom?"manualHelp":"startingRollHelp")+" "+t("startingStatsRule"))}${scoreFields(coreStats)}`)}
     ${group("saves",`${note(manualPlayset?"":t("startingSavesRule"))}${scoreFields(attributes.slice(4))}`)}
-    ${classSkillsPanel(c,true)}<details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
+    ${classSkillsPanel(c,true)}${userSkillsPanel(c,true)}<details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
     ${note((manualPlayset?"":t("startingSkills_"+c.role)+" ")+t("skillsHelp"))}${skillChecklist(c,true)}</details>
     ${group("gear",`${note(manualPlayset?"":t("startingCreditsRule")+" "+t("startingGearRule"))}${creditInput(c.credits)}${startingGearMarkup(c)}`)}
     <div id="custom-stats-warning" hidden><p><strong>${t("startingOutliers")}</strong></p><ul id="custom-stats-help"></ul>
@@ -5959,6 +6034,7 @@ function reviewCharacter(c,custom,currentStress="") {
     readDemographics(c,data);
     readCharacterIdentity(c,data);
     if(manualPlayset||isBulls(c.playset))c.playset.characterClass=normalizePlaysetName(data.get("playsetClass"));
+    c.userSkills=readUserSkills(data);
     c.skills=data.getAll("startingSkill");
     assignStartingGear(c,c.gear,data);
     if(custom) c.stats=readManualStats(data);
@@ -6143,7 +6219,7 @@ function printCharacter() {
   ${attributes.map(key=>line(key,c.stats[key])).join("")}</div><h2>${t("numbers")}</h2><div class="print-grid">
   ${line("health",c.health+"/"+c.maxHealth)}${line("wounds",c.wounds+"/"+c.maxWounds)}${line("stress",c.stress+" / "+t("minStress")+" "+c.minStress)}
   ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
-  <h2>${t("skills")}</h2>${playsetSkillLines(c).map(line=>`<p>${esc(line)}</p>`).join("")}<p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
+  <h2>${t("skills")}</h2>${[...userSkillLines(c),...playsetSkillLines(c)].map(line=>`<p>${esc(line)}</p>`).join("")}<p>${c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus).join(", ")}</p><h2>${t("gear")}</h2>
   ${c.gear.map(item=>`<p>${esc(itemName(item))} ×${item.qty}${item.ammo?" · "+t("ammo")+" "+item.ammo:""}</p>`).join("")}
   ${(c.implants??[]).map(item=>line("implants",implantSheetLine(item))).join("")}
   ${(c.questPatches||[]).map(patch=>line("questPatches",[patch.name,patch.desc].filter(Boolean).join(" · "))).join("")}
@@ -6310,6 +6386,17 @@ async function handleAction(event) {
   pending=true;
   try {
     switch(action) {
+      case "newDraftSkill":{
+        const list=modal.querySelector("[data-user-list]");
+        list.insertAdjacentHTML("beforeend",userSkillFields(presetUserSkill(value),true));
+        list.lastElementChild.querySelector("input").focus();
+        break;
+      }
+      case "dropDraftSkill":el.closest("[data-user-row]").remove();break;
+      case "newUserSkill":editUserSkill(null,presetUserSkill(value));break;
+      case "editUserSkill":editUserSkill(Number(value),current.userSkills[value]);break;
+      case "removeUserSkill":modalForm(t("remove"),esc(current.userSkills[value].name),async()=>{await changeCharacter(c=>c.userSkills.splice(Number(value),1));},"","remove");break;
+      case "userSkillRoll":rollUserSkill(current.userSkills[value]);break;
       case "nav": setMobileMenu(false);mainView=value;if(value==="crew")crewPages.clear();render({top:true});break;
       case "locale": setMobileMenu(false);language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
       case "checkUpdates": await checkUpdates();break;
@@ -6354,6 +6441,7 @@ async function handleAction(event) {
         readCreationName(draft,form);
         readDemographics(draft,previous);
         readCharacterIdentity(draft,previous);
+        draft.userSkills=readUserSkills(previous);
         draft.skills=previous.getAll("startingSkill");
         assignStartingGear(draft,gear,previous);
         Object.assign(draft,portrait);

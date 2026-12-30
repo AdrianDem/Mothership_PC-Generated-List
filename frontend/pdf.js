@@ -8,7 +8,7 @@ function characterPdfSections(c) {
     {title:t("numbers"),grid:values([["health",c.health+"/"+c.maxHealth],["wounds",c.wounds+"/"+c.maxWounds],
       ["stressCurrent",c.stress],["minStress",c.minStress],["stressLimit",STRESS_LIMIT],["armor",c.armor],["credits",formatCredits(c.credits)]])},
     {title:t("trauma"),lines:[bi(classes[c.role].trauma)]},
-    {title:t("skills"),lines:[...playsetSkillLines(c),...c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus)]},
+    {title:t("skills"),lines:[...userSkillLines(c),...playsetSkillLines(c),...c.skills.map(key=>bi(skills[key].name)+" +"+skills[key].bonus)]},
     {title:t("gear"),lines:c.gear.map(item=>{
       const formula=item.damageFormula||damageByItem[item.key];
       return itemName(item)+" ×"+item.qty+(item.ammo?" · "+t("ammo")+" "+item.ammo:"")+(formula?" · "+t("damage")+" "+formula:"")+

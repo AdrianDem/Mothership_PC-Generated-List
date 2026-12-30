@@ -210,13 +210,13 @@ function skillChecklist(c,draft=false) {
   }).join("")}</div>`)).join("");
 }
 function renderSkills(c) {
-  main.insertAdjacentHTML("beforeend",classSkillsPanel(c)+(isBulls(c.playset)?`<section class="panel" data-bulls-resources>${bullsResources(c)}</section>`:"")+`<p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>`+skillChecklist(c));
+  main.insertAdjacentHTML("beforeend",userSkillsPanel(c)+classSkillsPanel(c)+(isBulls(c.playset)?`<section class="panel" data-bulls-resources>${bullsResources(c)}</section>`:"")+`<p class="muted">${t("selectSkills")} ${t("skillsHelp")}</p>`+skillChecklist(c));
 }
 function history(rows) {
   const dateTime=new Intl.DateTimeFormat(language,{dateStyle:"short",timeStyle:"medium"});
   return `<div class="list">${rows.map(row=>{
     const date=validRollTime(row.rolledAt)?new Date(row.rolledAt):null;
-    const skill=own(skills,row.skill)?`${bi(skills[row.skill].name)} +${skills[row.skill].bonus}`:row.skill===""?t("noSkill"):"";
+    const skill=row.customSkill?row.customSkill:own(skills,row.skill)?`${bi(skills[row.skill].name)} +${skills[row.skill].bonus}`:row.skill===""?t("noSkill"):"";
     const mode=modes.includes(row.mode)?t(row.mode):"";
     const metadata=`${date?`<time datetime="${date.toISOString()}">${esc(dateTime.format(date))}</time>`:""}
       ${mode?`<span>${esc(mode)}</span>`:""}${skill?`<span>${esc(skill)}</span>`:""}`;

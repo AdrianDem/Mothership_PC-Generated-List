@@ -91,7 +91,8 @@ function rollDescription(row) {
 }
 function rollMenu() {
   const types=["statRoll","saveRoll","damageRoll","woundRoll","panic","otherRoll"];
-  return `<div class="roll-grid">${types.map(key=>button(key,"rollType",key)).join("")}</div>`;
+  const custom=(current?.userSkills??[]).map((x,i)=>x.target?`<button type="button" data-action="userSkillRoll" data-value="${i}">${esc(userSkillLabel(x))}</button>`:"").join("");
+  return `<div class="roll-grid">${types.map(key=>button(key,"rollType",key)).join("")}${custom}</div>`;
 }
 const rollMode=()=>`<label>${t("modifier")}<select name="mode">${modeOptions("normal")}</select></label>`;
 const rollCharacterHeading=c=>c?`<p class="muted">${esc(nameOf(c))}</p>`:"";
@@ -130,7 +131,7 @@ function rollCheck(key,weapon) {
   const rating=c?(panic?c.stress:rest?restTarget(c)+implantRollBonus(c,key):c.stats[key]===undefined?undefined:c.stats[key]+implantRollBonus(c,key)):null;
   const manual=!c?number(panic?"stress":"target",panic?2:30,0,panic?STRESS_LIMIT:999):"";
   const skillSelect=c&&!panic&&!rest?`<label>${t("skillBonus")}<select name="skill">${option("","noSkill")}
-    ${c.skills.map(id=>option(id,bi(skills[id].name)+" +"+skills[id].bonus)).join("")}</select></label>`:"";
+    ${c.skills.map(id=>option(id,bi(skills[id].name)+" +"+skills[id].bonus)).join("")}${(c.userSkills??[]).map((x,i)=>x.target?"":'<option value="custom-'+i+'">'+esc(userSkillLabel(x))+'</option>').join("")}</select></label>`:"";
   modalForm(weapon?t("weaponAttack")+" · "+itemName(weapon):t(key),rollCharacterHeading(c)+selector+manual+
     (weapon?weaponNotes(weapon)+number("flatModifier",0,-99999,99999):"")+
     (rating!==undefined&&rating!==null?`<p>${t(panic?"stress":"target")} · ${rating}</p>`:"")+
@@ -140,11 +141,13 @@ function rollCheck(key,weapon) {
     const base=choices&&c?c.stats[checkedKey]+implantRollBonus(c,checkedKey):rating;
     const skillKey=data.get("skill");
     const skill=own(skills,skillKey)?skillKey:"";
+    const custom=c?.userSkills?.find((x,i)=>!x.target&&skillKey==="custom-"+i);
     const effects=bullsEffect(c,checkedKey,data);
     if(!effects)return false;
-    const target=effects.bonus+(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0)+Number(data.get("flatModifier")||0);
+    const target=(custom?.value??0)+effects.bonus+(c?base:n(data.get(panic?"stress":"target"),0,panic?STRESS_LIMIT:999))+(skills[skill]?.bonus||0)+Number(data.get("flatModifier")||0);
     const row=makeCheck(checkedKey,target,effects.mode);
     row.skill=skill;
+    if(custom){row.customSkill=userSkillLabel(custom);row.detail+=" · "+row.customSkill;}
     row.detail=[weapon?itemName(weapon):"",row.detail,!panic?implantRollDetail(c,checkedKey):""].filter(Boolean).join(" · ");
     finishBulls(c,row,effects);
     const failed=["failure","criticalFailure"].includes(row.outcome);
