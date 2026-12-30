@@ -24,7 +24,7 @@ SOFTWARE.
 
 
 -->
-<html lang="ru" data-version="1.0.7.7">
+<html lang="ru" data-version="1.0.7.12">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -210,6 +210,13 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 .guide summary{cursor:pointer;font-weight:700}
 .guide details p{margin-block:10px;color:var(--text);max-width:76ch}
 .crew-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:4px 8px 4px 4px}
+.playset-view-head{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,280px);align-items:start;gap:18px}
+.home-playset{min-width:0}
+.home-playset select{min-width:0;max-width:100%;text-overflow:ellipsis}
+.playset-groups{display:grid;gap:18px;min-width:0}
+.playset-groups>section{min-width:0;display:grid;gap:8px}
+#playset-list article{min-width:0;overflow-wrap:anywhere}
+@media(max-width:850px){.playset-view-head{grid-template-columns:minmax(0,1fr)}}
 .crew-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:7px}
 .crew-list .row+.row{margin-top:0}
 .settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:18px;align-items:start}
@@ -304,6 +311,8 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 .board-preview .map-tile{outline:1px solid var(--accent);outline-offset:-1px}
 .board-preview [data-type="erase"],.board-preview [data-type^="fog"]{background:var(--surface,#182124);opacity:.86}
 .gm-template-grid{margin-top:12px}
+.bestiary-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))}
+#bestiary-import-preview .list{margin-top:8px}
 .gm-range{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px}
 .gm-range strong{grid-column:1/-1}
 .gm-enemy-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
@@ -343,7 +352,7 @@ button,summary,h2,h3{overflow-wrap:anywhere}
 <div id="theme-wallpaper" aria-hidden="true" hidden></div>
 <div class="shell">
 <aside class="side">
-  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.7.7</small></div></div>
+  <div class="brand"><span class="mark" aria-hidden="true">⌁</span><div><b>Flight Ledger</b><small>MOTHERSHIP 1E · v1.0.7.12</small></div></div>
   <button type="button" class="mobile-menu-toggle" id="mobile-menu-toggle" aria-controls="side-controls" aria-expanded="false"><span aria-hidden="true">☰</span><span id="mobile-menu-label"></span></button>
   <button type="button" class="mobile-menu-scrim" id="mobile-menu-scrim" tabindex="-1"></button>
   <div class="side-controls" id="side-controls">
@@ -480,6 +489,7 @@ const uuid = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(ne
 const newItem = (key="",qty=1) => ({id:uuid(),key,name:"",desc:"",qty,ammo:items[key]?.[4]||0,price:items[key]?.[2]??0});
 const itemName = item => item.name || (own(items,item.key) ? bi(items[item.key][0]) : t("unnamed"));
 const nameOf = c => c.name || (c.generatedName ? bi(c.generatedName) : t("unnamed"));
+const characterClassName=c=>c.playset?.characterClass||bi(classes[c.role].name);
 const givenNames={
   female:["Ада|Ada","Ника|Nika","Мина|Mina","Инес|Ines","Кира|Kira","Лина|Lina","Дара|Dara","Мира|Mira",
     "Лус|Luz","Эрика|Erika","Анна|Anna","Мэй|Mei","Амина|Amina","Селин|Celine","Рина|Rina","Фара|Farah","Элла|Ella","Юна|Yuna"],
@@ -568,6 +578,8 @@ function normalize(v) {
   if (!v || typeof v !== "object" || !own(classes,v.role) || !v.stats || typeof v.stats !== "object") throw Error("record");
   const c = {id:uuid(),updated:Date.now(),role:v.role,status:statuses.includes(v.status)?v.status:"active"};
   if(v.controller==="gm")c.controller="gm";
+  const playset=normalizePlayset(v.playset);
+  if(playset)c.playset=playset;
   for (const key of ["name","player","pronouns","honorific","generatedName","trinket","patch","trinketPair","patchPair"]) c[key]=str(v[key],240);
   for (const key of ["notes","conditions","training"]) c[key]=str(v[key]);
   c.age=normalizeAge(v.age);
@@ -635,10 +647,11 @@ async function writeRecords(records, deletedId) {
     if (deletedId) { full.delete(deletedId); listing.delete(deletedId); }
     for (const record of records) {
       full.put(record);
-      const {id,updated,role,status,name,generatedName,score,controller}=record;
-      listing.put({id,updated,role,status,name,generatedName,score,controller});
+      const {id,updated,role,status,name,generatedName,score,controller,playset}=record;
+      listing.put({id,updated,role,status,name,generatedName,score,controller,playset});
     }
   });
+  if(deletedId||records.some(record=>record.playset))crewPlaysetRefs=null;
   await mirrorCharacterChanges(records,deletedId);
 }
 
@@ -649,7 +662,7 @@ function characterBackup(records) {
 const pageSize=24;
 const visibleCrewMember=character=>character.controller!=="gm"||appMode==="gm";
 const normalizeCrewQuery=value=>value.normalize("NFKC").toLowerCase().replace(/ё/g,"е").trim().replace(/\s+/gu," ");
-async function readPage(start, search, status) {
+async function readPage(start, search, status, playsetIds) {
   const terms=normalizeCrewQuery(search).split(" ").filter(Boolean);
   const base=await db;
   return new Promise((resolve,reject)=>{
@@ -661,14 +674,31 @@ async function readPage(start, search, status) {
       const cursor=req.result;
       if (!cursor) { resolve({rows,next:null}); return; }
       const c=cursor.value;
-      const haystack=terms.length?normalizeCrewQuery(`${c.name} ${c.generatedName} ${classes[c.role].name}`):"";
-      if (visibleCrewMember(c)&&(!status||status===c.status)&&terms.every(term=>haystack.includes(term))) {
+      if((playsetIds&&!playsetIds.includes(c.playset?.id??""))||!visibleCrewMember(c)||(status&&status!==c.status)){
+        cursor.continue();
+        return;
+      }
+      const haystack=terms.length?normalizeCrewQuery(`${c.name} ${c.generatedName} ${classes[c.role].name} ${c.playset?.name??""} ${c.playset?.characterClass??""}`):"";
+      if (terms.every(term=>haystack.includes(term))) {
         if (rows.length===pageSize) { resolve({rows,next:[rows.at(-1).updated,rows.at(-1).id]}); return; }
         rows.push(c);
       }
       cursor.continue();
     };
   });
+}
+
+let crewPlaysetRefs;
+function readCrewPlaysetRefs() {
+  crewPlaysetRefs??=readAllRecords("listing").then(rows=>{
+    const sources=new Map();
+    for(const row of rows){
+      const playset=normalizePlayset(row.playset);
+      if(playset)sources.set(playset.id,playset);
+    }
+    return [...sources.values()];
+  }).catch(error=>{crewPlaysetRefs=null;throw error;});
+  return crewPlaysetRefs;
 }
 
 async function readAllRecords(store) {
@@ -760,7 +790,8 @@ const modes=["normal","advantage","disadvantage"];
 const modeOptions=mode=>modes.map(key=>option(key,key,mode)).join("");
 const poolDice=[4,5,6,8,10,12,20,100];
 const classOptions=key=>bilingualOptions(Object.entries(classes).map(([id,value])=>[id,value.name]),key);
-let mainView="home", tab="sheet", current=null, crewPage=[null], nextPage=null, search="", statusFilter="";
+let mainView="home", tab="sheet", current=null, search="", statusFilter="";
+const crewPages=new Map();
 let listRequest=0, searchTimer, noticeTimer, catalogQuery="", freeRolls=[], diceMode="normal", diceForm="1d100";
 const main=$("#main"), modal=$("#dialog");
 const mobileWidth=matchMedia("(max-width:760px)");
@@ -811,7 +842,7 @@ function render({top=false}={}) {
   menuScrim.setAttribute("aria-label",t("closeMobileMenu"));
   sideControls.setAttribute("aria-label",t("mobileMenu"));
   $("#nav").setAttribute("aria-label",language==="ru"?"Разделы":"Sections");
-  $("#nav").innerHTML=["home","crew","dice","maps","reference","knowledge",...(appMode==="gm"?["gm"]:[]),"settings"].map(key=>button(key,"nav",key,"",
+  $("#nav").innerHTML=["home","crew","dice","maps","reference","knowledge","playsets",...(appMode==="gm"?["gm"]:[]),"settings"].map(key=>button(key,"nav",key,"",
     (mainView===key||(key==="crew"&&mainView==="profile"))?'aria-current="page"':"")).join("");
   $("#locale").innerHTML=["ru","en"].map(key=>button(key.toUpperCase(),"locale",key,"",`aria-pressed="${key===language}"`)).join("");
   if (mainView==="home") renderHome();
@@ -821,6 +852,7 @@ function render({top=false}={}) {
   if (mainView==="maps") renderMaps();
   if (mainView==="reference") renderReference();
   if (mainView==="knowledge") renderKnowledge();
+  if (mainView==="playsets") renderPlaysets();
   if (mainView==="settings") renderSettings();
   if (mainView==="gm"&&appMode==="gm") renderGm();
   if (top) window.scrollTo(0,0);
@@ -828,11 +860,12 @@ function render({top=false}={}) {
 
 function renderCrew() {
   main.innerHTML=`<section class="hero orbit"><span class="eyebrow">${t("offline")}</span><h1>${t("crew")}</h1><p>${t(folderSupported?"introDesktop":"intro")}</p>
+    ${activePlayset?`<p><strong dir="auto">${esc(activePlayset.name)}</strong> · ${t("playsetHelp")}</p>`:""}
     <div class="creation-modes">${[["guided","new","guidedModeHelp"],["manual","custom","manualModeHelp"],["random","quick","quickModeHelp"]].map(([label,action,help])=>
       `<div>${button(label,action,"",action==="new"?"primary":"",`aria-describedby="${help}"`)}<p id="${help}">${t(help)}</p></div>`).join("")}</div></section>
     <section class="panel"><div class="toolbar"><input id="crew-search" type="search" aria-label="${t("search")}" placeholder="${t("search")}" value="${esc(search)}">
     <select id="crew-filter" aria-label="${t("status")}">${option("","all",statusFilter)}${statuses.map(key=>option(key,key,statusFilter)).join("")}</select></div>
-    <div id="crew-results" aria-live="polite">${t("loading")}</div></section>
+    <div id="crew-results" class="playset-groups" aria-live="polite">${t("loading")}</div></section>
     <div class="actions">${button("import","import")}${button("backup","backup")}</div>`;
   loadCrew();
 }
@@ -846,17 +879,26 @@ async function loadCrew() {
   if (!area) return;
   const token=++listRequest;
   try {
-    const {rows,next}=await readPage(crewPage.at(-1),search.trim().toLowerCase(),statusFilter);
+    const groups=await Promise.all(playsetGroups().map(async group=>{
+      if(!crewPages.has(group.key))crewPages.set(group.key,{starts:[null],next:null});
+      const state=crewPages.get(group.key);
+      const page=await readPage(state.starts.at(-1),search,statusFilter,[group.id]);
+      return {...group,...page,state};
+    }));
     if (token!==listRequest || !area.isConnected) return;
-    nextPage=next;
-    const paging=next||crewPage.length>1;
-    const cards=rows.map(c=>`<div class="row crew-row"><button type="button" class="crew-open" data-action="open" data-value="${esc(c.id)}">
+    area.innerHTML=groups.map(group=>{
+      const {key,name,rows,next,state}=group;
+      state.next=next;
+      const page=state.starts.length,paging=next||page>1;
+      const cards=rows.map(c=>`<div class="row crew-row"><button type="button" class="crew-open" data-action="open" data-value="${esc(c.id)}">
       ${avatar(c)}<span class="rowText"><strong>${esc(nameOf(c))}</strong>
-      <small>${bi(classes[c.role].name)} · ${t(c.status)} · ${t("score")} ${c.score}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</small></span><span aria-hidden="true">↗</span></button>
+      <small>${esc(characterClassName(c))} · ${t(c.status)} · ${t("score")} ${c.score}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</small></span><span aria-hidden="true">↗</span></button>
       ${button("⋯","crewMenu",c.id,"crew-menu-trigger",`aria-label="${esc(t("crewActions")+": "+nameOf(c))}" aria-haspopup="menu" aria-expanded="false"`)}</div>`).join("");
-    area.innerHTML=(cards?`<div class="crew-list">${cards}</div>`:`<div class="empty"><h2>${t(search||statusFilter||paging?"nothing":"empty")}</h2></div>`)+
-      (paging?`<div class="title-line" style="margin-top:12px">${button("prev","prev","","",crewPage.length<=1?"disabled":"")}
-      <span class="muted">${t("page")} ${crewPage.length}</span>${button("next","next","","",next?"":"disabled")}</div>`:"");
+      return `<section data-playset-group="${key}">${activePlayset?`<h2 dir="auto">${esc(name)}</h2>`:""}
+        ${cards?`<div class="crew-list">${cards}</div>`:`<div class="empty"><p>${t(search||statusFilter||paging?"nothing":"empty")}</p></div>`}
+        ${paging?`<div class="title-line" style="margin-top:12px">${button("prev","prev",key,"",page<=1?"disabled":"")}
+        <span class="muted">${t("page")} ${page}</span>${button("next","next",key,"",next?"":"disabled")}</div>`:""}</section>`;
+    }).join("");
   } catch(error) {
     if (area.isConnected) area.textContent=t("storageError");
     report(error);
@@ -877,7 +919,8 @@ function renderProfile() {
   const identity=[Number.isInteger(c.age)?`${t("age")} · ${c.age}`:"",characterGenderLabel(c),characterPronouns(c)].filter(Boolean).join(" · ");
   main.innerHTML=`<div class="title-line">${button("← "+t("back"),"nav","crew")}<span class="eyebrow">${t("savedHere")}</span></div>
     <section class="hero"><div class="profile-head actions">${avatar(c,true)}
-  <div><p class="eyebrow">${bi(classes[c.role].name)} · ${t(c.status)}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</p><h1>${c.honorific?`<span class="character-honorific">${esc(c.honorific)}</span> `:""}${esc(nameOf(c))}</h1>${identity?`<p>${esc(identity)}</p>`:""}</div></div>
+  <div><p class="eyebrow">${esc(characterClassName(c))} · ${t(c.status)}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</p><h1>${c.honorific?`<span class="character-honorific">${esc(c.honorific)}</span> `:""}${esc(nameOf(c))}</h1>${identity?`<p>${esc(identity)}</p>`:""}</div></div>
+  ${c.playset?`<p>${t("playset")} · <strong dir="auto">${esc(c.playset.name)}</strong></p><div class="actions">${button("playsetSavePdf","playsetSave",c.playset.id)}</div>`:""}
   <div class="actions">${button("edit","edit")}${button("export","export")}${button("downloadPdf","pdf","","primary")}${button("print","print")}${button("portraitCreate","editPortrait")}${button("portrait","portrait")}</div></section>
     ${questPatchProfile(c)}<div class="tabs" aria-label="${t("sheet")}">${["sheet","gear","implants","skills","journal"].map(key=>button(key,"tab",key,"",`aria-pressed="${key===tab}"`)).join("")}</div>`;
   if(tab==="sheet") renderSheet(c);
@@ -958,7 +1001,7 @@ function renderDice() {
   const rows=current?.history||freeRolls;
   main.innerHTML=`<section class="hero"><h1>${t("dice")}</h1>
     <div class="actions"><strong>${current?esc(nameOf(current)):t("noRollCharacter")}</strong>${button("chooseRollCharacter","rollCharacter")}</div></section>
-    ${panel("rollTypes",rollMenu())}<section class="panel"><form id="dice-form"><div class="grid">${input("expression",diceForm,"text","required maxlength=120")}
+    <div id="playset-dice-section" hidden></div>${panel("rollTypes",rollMenu())}<section class="panel"><form id="dice-form"><div class="grid">${input("expression",diceForm,"text","required maxlength=120")}
     <label>${t("modifier")}<select name="mode">${modeOptions(diceMode)}</select></label></div>
     <div class="actions">${["1d5","1d10","1d20","1d100","2d10","6d10"].map(value=>button(value,"preset",value)).join("")}
     <button class="primary">${t("roll")}</button></div>
@@ -970,6 +1013,7 @@ function renderDice() {
         <div id="dice-pool-error" class="muted" role="status" hidden></div>
       </form>
     </details></section><div id="free-history">${panel("history",history(rows))}</div>`;
+  renderPlaysetRolls();
 }
 function resultBox(row) {
   const panic=row.label==="panic";
@@ -988,6 +1032,7 @@ function renderReference() {
 
 Object.assign(words,{
   maps:"Карты|Maps", mapNew:"Новая карта|New map", mapBlank:"Карта локации|Location map", mapName:"Название карты|Map name", mapGrid:"Клетки|Grid",
+  mapType:"Тип карты|Map type",mapEmptyGrid:"Пустая сетка|Blank grid",
   mapRows:"Ряды|Rows", mapCols:"Столбцы|Columns", mapBackground:"Загрузить план|Upload map image", mapClear:"Убрать фон|Remove background",
   mapToken:"Добавить жетон|Add token", mapCrew:"Жетон персонажа|Character token", mapMarker:"Свободный жетон|Custom token",
   mapSelect:"Выберите жетон, затем клетку. Можно также перетаскивать жетоны или двигать их стрелками.|Select a token, then a cell. You can also drag tokens or move them with the arrow keys.",
@@ -1169,14 +1214,16 @@ async function updateMap(board, refresh=false) {
   if(refresh&&map===board)await refreshMaps();
 }
 function mapSettings(existing) {
-  modalForm(t(existing?"mapResize":"mapNew"),`${input("mapName",existing?map.name:t("mapBlank"),"text","required maxlength=100")}
+  const types=existing?"":`<label>${t("mapType")}<select name="mapType">${option("","mapEmptyGrid")}${Object.entries(landscapeTypes).map(([id,label])=>option(id,label)).join("")}</select></label>`;
+  modalForm(t(existing?"mapResize":"mapNew"),`${types}${input("mapName",existing?map.name:"","text",`maxlength="100" ${existing?"required":""} placeholder="${esc(t("mapBlank"))}"`)}
     <div class="grid">${number("mapCols",existing?map.cols:16,4,80)}${number("mapRows",existing?map.rows:12,4,80)}</div>`,
   async data=>{
     const board=existing?structuredClone(map):{id:uuid(),image:"",tokens:[]};
-    board.name=String(data.get("mapName")).trim()||t("mapBlank");
+    const type=data.get("mapType"), generated=!existing&&own(landscapeTypes,type);
+    board.name=String(data.get("mapName")).trim()||t(generated?landscapeTypes[type]:"mapBlank");
     const oldCols=board.cols;
     board.cols=n(data.get("mapCols"),4,80); board.rows=n(data.get("mapRows"),4,80);
-    board.tiles=Object.fromEntries(Object.entries(board.tiles||{}).flatMap(([cell,type])=>{
+    board.tiles=generated?generateLandscapeTiles(type,board.cols,board.rows):Object.fromEntries(Object.entries(board.tiles||{}).flatMap(([cell,type])=>{
       const x=Number(cell)%oldCols,y=Math.floor(Number(cell)/oldCols);
       return x<board.cols&&y<board.rows?[[x+y*board.cols,type]]:[];
     }));
@@ -1190,12 +1237,12 @@ function mapSettings(existing) {
 }
 async function mapToken(crew=false) {
   if(crew) {
-    const {rows}=await readPage(null,"","");
+    const {rows}=await readPage(null,"","",activePlaysetIds());
     modalForm(t("mapCrew"),`<label>${t("search")}<input type="search" id="token-query"></label><label>${t("crew")}
       <select name="character" id="token-crew" required>${rows.map(c=>option(c.id,nameOf(c))).join("")}</select></label>`,
       async data=>{
         const c=await readRecord("crew",data.get("character"));
-        if(c) await addMapToken(nameOf(c),c.portrait,colors[0]);
+        if(c&&visibleCrewMember(c)&&matchesActivePlayset(c.playset))await addMapToken(nameOf(c),c.portrait,colors[0]);
       });
     return;
   }
@@ -1584,7 +1631,7 @@ function damageValue(formula,strength,mode,modifier=0) {
   return {...roll,detail,result:String(Math.max(0,Number(roll.result)+modifier))};
 }
 function rollDescription(row) {
-  return row.label==="deathRoll"?deathDescription(row):woundDescription(row);
+  return row.label==="deathRoll"?deathDescription(row):woundDescription(row)||playsetRollDescription(row);
 }
 function rollMenu() {
   const types=["statRoll","saveRoll","damageRoll","woundRoll","panic","otherRoll"];
@@ -1732,7 +1779,8 @@ function routeRoll(type) {
 }
 
 async function pickRollCharacter() {
-  const initial=await readPage(null,"","");
+  const playsetIds=activePlaysetIds();
+  const initial=await readPage(null,"","",playsetIds);
   modalForm(t("chooseRollCharacter"),`<label>${t("search")}<input type="search" id="roll-crew-query" autocomplete="off"></label>
     <label>${t("crew")}<select name="character" id="roll-crew-options" size="5"></select></label>
     <small id="roll-crew-status" class="muted" role="status" hidden></small>`,async ()=>{
@@ -1743,7 +1791,7 @@ async function pickRollCharacter() {
       return false;
     }
     const selected=await readRecord("crew",select.value);
-    if(!selected||!visibleCrewMember(selected)){formError("nothing");return false;}
+    if(!selected||!visibleCrewMember(selected)||!matchesActivePlayset(selected.playset)){formError("nothing");return false;}
     current=selected;
     renderDice();
   },`<button type="button" id="unlinked-rolls">${t("noRollCharacter")}</button>`,"rollSelected");
@@ -1755,7 +1803,7 @@ async function pickRollCharacter() {
     const selected=filter?(exact.length===1?exact[0].id:rows.length===1?rows[0].id:""):
       (rows.find(c=>c.id===current?.id)?.id??(rows.length===1?rows[0].id:""));
     select.innerHTML=`<option value="" disabled ${selected?"":"selected"}>${t(rows.length?"pickRollResult":"nothing")}</option>`+
-      rows.map(c=>option(c.id,`${nameOf(c)} · ${bi(classes[c.role].name)}`,selected)).join("");
+      rows.map(c=>option(c.id,`${nameOf(c)} · ${characterClassName(c)}`,selected)).join("");
     select.disabled=!rows.length;
     status.textContent=next?t("moreRollResults"):"";
     status.hidden=!next;
@@ -1763,7 +1811,7 @@ async function pickRollCharacter() {
   }
   async function refresh(filter) {
     const id=++revision;
-    const found=await readPage(null,filter,"");
+    const found=await readPage(null,filter,"",playsetIds);
     if(id!==revision||!queryInput.isConnected||!modal.open||query()!==filter)return false;
     showResults(found,filter);
     return true;
@@ -1893,7 +1941,7 @@ function characterPdfSections(c) {
   const values=(rows)=>rows.filter(([,value])=>value!==""&&value!==undefined).map(([key,value])=>t(key)+" · "+value);
   return [
     {title:t("details"),lines:values([["player",c.player],["honorific",c.honorific],["pronouns",characterPronouns(c)],["age",c.age??""],
-      ["gender",characterGenderLabel(c)],["score",c.score]])},
+      ["gender",characterGenderLabel(c)],["playset",c.playset?.name],["score",c.score]])},
     {title:t("stats"),grid:values(attributes.slice(0,4).map(key=>[key,c.stats[key]]))},
     {title:t("saves"),grid:values(attributes.slice(4).map(key=>[key,c.stats[key]]))},
     {title:t("numbers"),grid:values([["health",c.health+"/"+c.maxHealth],["wounds",c.wounds+"/"+c.maxWounds],
@@ -1981,7 +2029,7 @@ function buildCharacterPdf(c) {
   }
   const headerWidth=bodyWidth-(portraitSize?65:0);
   for(const line of wrap(nameOf(c),26,headerWidth)){room(32);textAt(line,26,margin,y+18);y+=32;}
-  textAt(bi(classes[c.role].name)+" · "+t(c.status),11,margin,y,muted);
+  textAt(characterClassName(c)+" · "+t(c.status),11,margin,y,muted);
   y=Math.max(y+27,123);
   for(const section of characterPdfSections(c)){
     const lines=section.lines?.filter(Boolean);
@@ -2152,10 +2200,16 @@ const guide = [
     "В форме создания блоки «Статус», «Характеристики», «Спасброски», «Стартовые навыки» и «Снаряжение» показывают стартовые правила. Перед сохранением приложение перечислит нестандартные значения и навыки без обязательных предшественников.|Character setup groups Status, Stats, Saves, Starting skills and Inventory with their starting rules. Before saving, the app lists custom values and skills with missing prerequisites.",
     "В «Стартовых навыках» отметьте нужные навыки. В «Стартовом комплекте» выберите предмет и нажмите «Добавить». Кнопками «−» и «+» меняйте количество, а «×» убирает позицию. Здесь же можно выбрать нашивку и безделушку или вписать свои. Кредиты при этом не списываются.|In Starting skills, select the skills you want. In Starter inventory, pick an item and select Add. Use − and + to change quantity or × to remove the item. Choose or enter your own patch and trinket in the same section. Starting gear does not spend credits.",
     "В ручном и пошаговом режимах пустое поле «Текущий стресс» сохраняется как 0. Минимальный стресс вводится отдельно. «Перебросить» в пошаговом режиме обновляет характеристики и сохраняет имя, стресс, выбранные навыки, комплект и портрет.|In custom and guided creation, leaving Current Stress blank saves it as 0. Minimum Stress is a separate field. Reroll in guided creation refreshes stats while keeping the name, Stress, selected skills, gear, and portrait.",
-    "«Быстрая генерация» сразу создаёт лист со случайными именем и классом. Начальный текущий стресс равен 0. Изменить параметры и снаряжение можно в готовом листе.|Quick generate immediately creates a sheet with a random name and class. Current Stress starts at 0. You can change the stats and gear on the completed sheet."
+    "«Быстрая генерация» создаёт лист со случайными именем и классом. Начальный текущий стресс равен 0. Изменить параметры и снаряжение можно в готовом листе.|Quick creation generates a sheet with a random name and class. Current Stress starts at 0. You can change the stats and gear on the completed sheet."
   ],"https://www.tuesdayknightgames.com/pages/mothership-resources-downloads"],
+  ["crew","Плейсеты PDF при создании персонажа|PDF playsets during character creation",[
+    "Откройте «Плейсеты» в боковом меню и нажмите «Загрузить PDF плейсета». Библиотека доступна игроку и гейм-мастеру. В ней можно переименовать плейсет, скачать исходный PDF или удалить его.|Open Playsets in the sidebar and select Import playset PDF. Both players and Game Masters can use the library to rename a playset, download the original PDF, or remove it.",
+    "На вкладке «Дом» выберите «Набор шаблонов». По умолчанию выбран «Классический Mothership». Выбор применяется к пошаговому, ручному и быстрому созданию. В ручном режиме можно вписать класс из плейсета и перенести значения из PDF. Пошаговое и быстрое создание выполняют стартовые броски Mothership 1e.|Choose a Template set in Home. Classic Mothership is selected by default. Your selection applies to guided, manual, and quick creation. Manual creation lets you enter a playset class and copy values from the PDF. Guided and quick creation use Mothership 1e starting rolls.",
+    "При выборе классического Mothership в списке остаются классические персонажи. При выборе плейсета классические персонажи и персонажи выбранного плейсета показаны в двух группах. Тот же выбор действует в «Костях» и разделах Гейм-мастера. На карте он также определяет, кого можно добавить как жетон.|Classic Mothership shows the classic crew. Selecting a playset shows classic characters and characters from that playset in two groups. Dice and the Game Master sections use the same selection. This also determines which characters and opponents you can place on maps.",
+    "Название плейсета сохраняется в листе и в экспорте персонажа. Сам PDF хранится в локальной библиотеке. Чтобы пользоваться PDF на другом устройстве, отправьте файл игроку, и он сможет загрузить его у себя.|The playset name is saved on the sheet and in character exports. The PDF itself stays in the local library. To use it on a different device, send the file to the player so they can import it locally."
+  ]],
   ["crew","Быстрая генерация, имя, возраст и пол|Quick creation, name, age, and gender",[
-    "«Быстрая генерация» сразу сохраняет лист. Приложение выбирает класс, делает стартовые броски и подбирает имя, возраст, пол, обращение и портрет. Для обращения выбирается Mr., Ms. или Mx. по сгенерированному полу. Затем всё можно изменить на листе через «Редактировать» или «Конструктор портрета».|Quick creation saves a sheet immediately. The app chooses a class, makes the starting rolls, and generates a name, age, gender, title, and portrait. It assigns Mr., Ms., or Mx. based on the generated gender. You can change them using Edit or Portrait creator on the sheet.",
+    "«Быстрая генерация» использует основу, выбранную в «Экипаже». Приложение выбирает класс, делает стартовые броски и подбирает имя, возраст, пол, обращение и портрет. Для обращения выбирается Mr., Ms. или Mx. по сгенерированному полу. Затем всё можно изменить на листе через «Редактировать» или «Конструктор портрета».|Quick creation uses the source selected in Crew. The app chooses a class, makes the starting rolls, and generates a name, age, gender, title, and portrait. It assigns Mr., Ms., or Mx. based on the generated gender. You can make changes using Edit or Portrait creator on the sheet.",
     "В пошаговом и ручном режиме можно задать имя самостоятельно или нажать «Сгенерировать имя». Если поменять пол после генерации, приложение обновит сгенерированное имя. Введённое вручную имя сохранится. В списке «Обращение или звание» есть Mr., Ms., Dr., Lt., Cpt. и другие варианты. Для произвольного текста выберите «Своё обращение или звание». Местоимения можно выбрать из списка, вписать самостоятельно или оставить пустыми. При быстрой генерации приложение подставляет стандартный вариант по выбранному полу. Его можно изменить на листе.|In Guided and Custom creation, enter a name yourself or select Generate name. Changing gender refreshes a generated name and preserves a manually entered one. Title or rank lists presets such as Mr., Ms., Dr., Lt., and Cpt. Select Custom title or rank to enter your own. For pronouns, choose a preset, enter your own, or leave the field blank. Quick creation sets the default for the generated gender. You can change it on the sheet."
   ]],
   ["crew","Экипаж, лист и портрет|Crew, sheets, and portraits",[
@@ -2175,6 +2229,9 @@ const guide = [
     "Для быстрого броска нажмите кнопку с формулой. Для смешанного броска раскройте «Набор кубиков», укажите количество для каждого нужного типа и нажмите «Бросить набор». Можно также ввести формулу вручную, например 2d10+3d6+2. За раз можно бросить до 100 кубиков.|Select a formula button for a quick roll. For a mixed roll, open Dice pool, enter the quantity for each die type, and select Roll pool. You can also type a formula such as 2d10+3d6+2. A roll can contain up to 100 dice.",
     "«Модификатор» задаёт обычный бросок, преимущество или помеху. С преимуществом или помехой весь набор бросается дважды. Для свободных формул приложение берёт соответственно большую или меньшую сумму.|Modifier sets a Normal, Advantage, or Disadvantage roll. With Advantage or Disadvantage, the entire pool is rolled twice. For free-form dice rolls, the higher or lower total is used, respectively."
   ]],
+  ["basics","Броски плейсета|Playset rolls",[
+    "Выберите плейсет на вкладке «Дом» и откройте «Кости». Для «Пока бегут Быки», редакция 6, доступны происхождение и класс, социальная батарея, выгорание, длина зоны, критический урон и поломки. Для выгорания введите текущий Долг, а для поломок «Лиды» — число пройденных плеч. Результат и исход таблицы сохраняются в историю бросков.|Choose a playset in Home, then open Dice. Revision 6 of While the Bulls Run includes origin and class, Social Battery, burnout, zone length, critical damage, and breakdown rolls. Enter current Debt for burnout and legs travelled for Lida breakdowns. The total and table outcome are available in roll history."
+  ]],
   ["crew","Проверки, урон и паника|Checks, damage, and panic",[
     "В наборе кубиков поправка ±N применяется один раз к сумме. Оружие хранит свою формулу урона и особые эффекты. В атаке и уроне можно указать собственную поправку и режим броска.|In a dice pool, the modifier applies once to the total. Weapons store their own damage formula and special effects. Attack and damage dialogs let you choose a situational modifier and roll mode.",
     "Для «Проверки характеристики» или «Спасброска» выберите показатель, подходящий навык и режим броска. Если персонаж не выбран, введите порог вручную. Результат показывает исход и применённый порог.|For a Stat check or Save, choose the stat, any applicable skill, and the roll mode. Enter a target manually if no character is selected. The result shows the outcome and target that was used.",
@@ -2182,7 +2239,7 @@ const guide = [
     "«Проверка паники» использует текущий стресс. В «Прочих бросках» находятся «Испытание отдыха» и «Испытание смерти». Испытание отдыха учитывает минимальный стресс. Результат испытания смерти скрыт до нажатия «Открыть результат».|Panic check uses current Stress. Other rolls contains Rest and Death saves. A Rest Save takes minimum Stress into account. A Death Save remains concealed until you select Reveal result."
   ]],
   ["basics","Карты, жетоны и обмен|Maps, tokens, and sharing",[
-    "В «Картах» нажмите «Новая карта» и задайте от 4 до 80 клеток по каждой стороне. Выберите «Загрузить план» для картинки под сеткой. Для рисования используйте «Пол», «Стена», «Дверь» и «Ластик». В «Настройках карты» можно поменять размеры, название или удалить карту.|In Maps, select New map and set each side to 4–80 cells. Use Upload map image to place a picture beneath the grid. Draw with Floor, Wall, Door, and Erase. Use Map settings to resize, rename, or delete the map.",
+    "В «Картах» нажмите «Новая карта». В поле «Тип карты» выберите пустую сетку или готовую локацию, например космопорт, бар или тоннели. Задайте от 4 до 80 клеток по каждой стороне. «Загрузить план» добавляет картинку под сеткой. В «Настройках карты» можно поменять размеры, название или удалить карту.|In Maps, select New map. Under Map type, choose a blank grid or a location such as a spaceport, bar, or tunnels. Set each side to 4–80 cells. Upload map image places a picture beneath the grid. Use Map settings to resize, rename, or delete the map.",
     "Добавьте «Свободный жетон» со своим именем, цветом и картинкой или «Жетон персонажа» с его портретом. В режиме «Двигать жетоны» выберите жетон и клетку, перетащите его или воспользуйтесь стрелками. Выбранный жетон можно убрать. Масштаб меняется кнопками «−», «+» и «Подогнать».|Add a Custom token with a name, color, and image, or a Character token with their portrait. In Move tokens mode, select a token and a cell, drag it, or use the arrow keys. You can remove a selected token. Use −, +, and Fit board to change the zoom.",
     "В «Картах» включите «Показывать маршрут». Жетон оставляет след от перетаскивания, кликов по клеткам и движения стрелками. «Очистить маршрут» стирает след выбранного жетона.|In Maps, enable Show route. The route follows dragging, selecting cells, and moving with the arrow keys. Clear route clears the selected token’s trail.",
     "Откройте «Код карты» и скопируйте код или скачайте TXT. Получатель открывает «Загрузить карту по коду» и вставляет код либо выбирает TXT. Код передаёт снимок карты, сетку, фон и жетоны. Чтобы поделиться последующими изменениями, отправьте новый код.|Open Map code and copy the code or download it as a TXT file. The recipient chooses Load map from code and pastes it or loads the TXT. The code captures the map, grid, background, and tokens. Send a new code to share later changes."
@@ -2193,10 +2250,12 @@ const guide = [
   ]],
   ["gm","Бестиарий и шаблоны врагов|Bestiary and enemy templates",[
     "В «Бестиарии» задайте диапазоны характеристик врага, а для званий, оружия, брони и снаряжения добавьте варианты с весами. В «Картах» нажмите «Добавить врага», выберите шаблон и кликните по клетке. Каждый клик создаёт отдельного врага. Боевые характеристики видны гейм-мастеру.|In Bestiary, set enemy stat ranges, then add weighted outcomes for ranks, weapons, armor and gear. In Maps, choose Add enemy, pick a template, and click a cell. Each click creates an independent enemy. The Game Master can see its combat stats.",
+    "Чтобы получить шаблоны из «Пока бегут Быки», загрузите PDF редакции 6 в «Плейсеты», откройте «Бестиарий → Импорт из плейсета» и отметьте нужные карточки кланменов. Импорт сохраняет Бой, Инстинкт, число ран, ХП на рану, оружие, цену и номер страницы плейсета. Уже добавленные карточки отмечены в предпросмотре. Для просмотра импортированных карточек выберите плейсет на вкладке «Дом».|To import templates from While the Bulls Run, add the revision 6 PDF in Playsets, open Bestiary → Import from playset, and select the clansmen you need. The import keeps Combat, Instinct, Wounds, HP per wound, weapons, cost, and the source page. Previously added templates are marked in the preview. Select their playset in Home to see them in Bestiary.",
+    "На вкладке «Дом» выберите классический Mothership или плейсет. При выборе плейсета бестиарий покажет классические шаблоны и шаблоны этого плейсета отдельными группами. Новый шаблон добавляется в выбранный набор.|Choose Classic Mothership or a playset in Home. Selecting a playset shows the classic templates and that playset’s templates in two groups. New templates are added to the selected set.",
     "Например, у бойца можно указать Силу 45–65 и задать звания с весами 80 для рядового, 15 для сержанта и 5 для лейтенанта. Для оружия, брони и снаряжения создайте отдельные списки. Остановить расстановку можно кнопкой над картой.|For example, set a trooper’s Strength to 45–65 and enter ranks as 80 Private, 15 Sergeant, and 5 Lieutenant. Create separate lists for weapons, armor, and gear. Use the button above the map to finish placing enemies."
   ]],
   ["gm","Лут, кредиты и болезни|Loot, credits, and illnesses",[
-    "В «Луте и событиях» выберите готовую таблицу или составьте свою. Веса 60, 25, 10, 4 и 1 дают соответствующие проценты. Строка с весом и пустым названием означает, что ничего не найдено. Для денег введите минимум и максимум, а для вымышленной болезни выберите причину заражения.|In Loot and events, use a preset table or create one. Weights of 60, 25, 10, 4 and 1 give matching percentages. A weighted row with a blank name produces no loot. For credits, enter a minimum and maximum. To roll for a fictional illness, choose the exposure."
+    "На вкладке «Дом» выберите набор, затем откройте «Лут и события». При выборе плейсета общие таблицы и таблицы плейсета отображаются отдельно. Новые таблицы сохраняются в выбранном наборе. Веса 60, 25, 10, 4 и 1 дают соответствующие проценты. Строка с весом и пустым названием означает, что ничего не найдено. Для денег введите минимум и максимум, а для вымышленной болезни выберите причину заражения.|Choose a set in Home, then open Loot and events. Selecting a playset shows classic and playset tables separately. New tables are saved to the selected set. Weights of 60, 25, 10, 4 and 1 give matching percentages. A weighted row with a blank name produces no loot. Enter a minimum and maximum for credits, or choose an exposure for fictional illness."
   ]],
   ["gm","Ландшафт, питомцы и персонажи ведущего|Terrain, pets, and GM characters",[
     "В панели гейм-мастера откройте «Сгенерировать ландшафт». Выберите локацию, например космопорт, городские тоннели, бар, корабль экипажа, офис или подводный бункер, и задайте размеры сетки. Можно сразу поставить случайного питомца. На готовой карте ведите кистью с зажатой кнопкой, перетащите от начала до конца прямой линии или залейте соседние клетки одного типа. Радиус 0 рисует по одной клетке за раз.|From the Game Master panel, choose Generate landscape. Pick a location such as a spaceport, tunnels, bar, crew ship, office, or underwater bunker, and set the grid size. You can place a random pet at the same time. On the generated map, drag with the brush, drag from one endpoint to the other for a straight line, or fill adjacent cells of the same type. Radius 0 paints one cell at a time.",
@@ -2212,7 +2271,7 @@ const guide = [
     "Через «Выбрать картинку» загрузите фон до 32 МБ в поддерживаемом устройством формате. Настройте видимость изображения. «Пипетка с картинки» берёт цвет из предпросмотра, а «Подобрать цвета» предлагает палитру. На поддерживаемых устройствах доступна и «Пипетка с экрана». Нажмите «Сохранить», чтобы применить изменения.|Use Choose image to load a wallpaper up to 32 MB in a format your device supports. Adjust image visibility. Pick from image samples a preview color, and Match colors to image suggests a palette. Pick from screen is available on supported devices. Select Save to apply changes."
   ]],
   ["gm","Нашивки за квесты|Quest patches",[
-    "В режиме гейм-мастера откройте «Нашивки за квесты», создайте нашивку и выберите персонажей для выдачи. Для другого устройства передайте код нашивки. В блоке нашивок игрок может вставить код или загрузить TXT. Клик по миниатюре открывает изображение.|In Game Master mode, open Quest patches, create a patch and choose which characters receive it. For another device, share the patch code. In the quest patch section of their sheet, players can paste the code or load the TXT file. Click a thumbnail to open the image."
+    "Выберите набор на вкладке «Дом» и создайте нашивку в разделе «Нашивки за квесты» в режиме Гейм-мастера. У плейсета свой раздел нашивок рядом с классическими. Чтобы выдать нашивку, выберите персонажей или передайте игроку код. На листе игрок может вставить код или загрузить TXT. Клик по миниатюре открывает изображение.|Choose a set in Home and create a patch in Quest patches in Game Master mode. Playset patches appear separately alongside the classic set. Award a patch by selecting characters or sharing its code. Players can paste the code or load the TXT file from their sheet. Click a thumbnail to open the image."
   ]],
   ["gm","Туман войны и видимость жетонов|Fog of war and token visibility",[
     "На карте включите туман войны и откройте исследованные клетки. Выбранный жетон можно скрыть отдельно. Код карты содержит открытые участки и видимые жетоны. После изменений отправьте новый код.|Enable fog of war and reveal explored cells. Hide individual tokens separately. The map code contains revealed areas and visible tokens. Share a new code after making changes."
@@ -3014,9 +3073,10 @@ function modeButtons() {
 }
 
 function renderHome() {
-  main.innerHTML=`<section class="hero orbit"><h1>${t("home")}</h1>
+  main.innerHTML=`<section class="hero orbit"><div class="playset-view-head"><h1>${t("home")}</h1>${homePlaysetPicker()}</div>
     <div><h2>${t("appMode")}</h2><div class="actions home-modes">${modeButtons()}</div></div>
     <div class="actions">${appMode==="gm"?button("homeGm","nav","gm","primary"):button("homeCrew","nav","crew","primary")}${button("tutorial","tutorial")}</div></section>`;
+  loadHomePlaysets();
 }
 
 const folderSupported=typeof window.__TAURI__?.core?.invoke==="function";
@@ -3201,7 +3261,7 @@ function readGmList(key) {
   } catch {return [];}
 }
 
-function parseGmTable(id,title,dieKey,source) {
+function parseGmTable(id,title,dieKey,source,playset) {
   if(typeof id!=="string"||typeof title!=="string"||!title.trim()||title.length>80||
      !own(gmDice,dieKey)||typeof source!=="string"||source.length>65000)return null;
   const {sides,start}=gmDice[dieKey];
@@ -3221,10 +3281,11 @@ function parseGmTable(id,title,dieKey,source) {
     if(row.min!==next)return null;
     next=row.max+1;
   }
-  return next===start+sides?{id,title:title.trim(),die:dieKey,source,entries}:null;
+  return next===start+sides?{id,title:title.trim(),die:dieKey,source,entries,...(playset?{playset}:{})}:null;
 }
 
-let gmCustomTables=readGmList(gmCustomKey).slice(0,40).map(row=>row&&parseGmTable(row.id,row.title,row.die,row.source)).filter(Boolean);
+let gmCustomTables=readGmList(gmCustomKey).slice(0,40).map(row=>row&&parseGmTable(row.id,row.title,row.die,row.source,row.playset)).filter(Boolean);
+const gmTablePlaysetRefs=()=>gmCustomTables.map(table=>normalizePlayset(table.playset)).filter(Boolean);
 let gmHistory=readGmList(gmHistoryKey).slice(0,gmHistoryLimit).filter(group=>Array.isArray(group?.rolls)&&group.rolls.length>0&&
   group.rolls.every(roll=>typeof roll?.title==="string"&&typeof roll?.text==="string"&&own(gmDice,roll.die)&&Number.isInteger(roll.value)));
 
@@ -3265,11 +3326,12 @@ function addGmRoll(tables) {
   renderGmResults(true);
 }
 
-function gmTableCards(tables,custom=false) {
-  return `<div class="gm-table-grid">${tables.map(table=>`<article class="gm-table-card">
+function gmTableCard(table) {
+  const custom=table.source!==undefined;
+  return `<article class="gm-table-card">
     <h3>${esc(custom?table.title:bi(table.title))}</h3><p class="muted">${esc(gmDieLabel(table.die))}</p>
     <div class="actions">${button("roll","gmRoll",table.id,"primary")}${button("gmViewTable","gmViewTable",table.id)}
-    ${custom?button("edit","gmEditTable",table.id):""}</div></article>`).join("")}</div>`;
+    ${custom?button("edit","gmEditTable",table.id):""}</div></article>`;
 }
 
 function renderGm() {
@@ -3280,8 +3342,8 @@ function renderGm() {
     <div class="actions">${button("gmScene","gmScene","","primary")}${button("gmTerrain","gmTerrain")}
     ${button("gmCharacter","gmCharacter")}${button("gmAddTable","gmEditTable")}</div></section>
     ${panel("gmResult",'<div id="gm-current" tabindex="-1" aria-live="polite"></div>')}
-    ${panel("gmTables",gmTableCards(gmTables))}
-    ${panel("gmCustomTables",gmCustomTables.length?gmTableCards(gmCustomTables,true):`<p class="muted">${t("gmNoCustom")}</p>`)}
+    ${panel("gmTables",`<div class="gm-table-grid">${gmTables.map(gmTableCard).join("")}</div>`)}
+    ${panel("gmCustomTables",`<div class="playset-groups">${renderPlaysetCollection(gmCustomTables,"gm-table-grid","gmNoCustom",gmTableCard)}</div>`)}
     ${panel("gmHistory",'<div id="gm-history" class="guide"></div>')}
     ${panel("gmSources",`<div class="actions"><a href="https://www.mothershiprpg.ru/generators/navigation.html" target="_blank" rel="noopener noreferrer">${t("wiki")}</a>
       <a href="https://www.tuesdayknightgames.com/products/mothership-wardens-operations-manual" target="_blank" rel="noopener noreferrer">Warden’s Operations Manual (EN)</a>${petWikiLink()}</div>`)}`;
@@ -3297,7 +3359,7 @@ function viewGmTable(table) {
 }
 
 function saveGmTables(tables) {
-  const stored=tables.map(({id,title,die,source})=>({id,title,die,source}));
+  const stored=tables.map(({id,title,die,source,playset})=>({id,title,die,source,...(playset?{playset}:{})}));
   try {localStorage.setItem(gmCustomKey,JSON.stringify(stored));} catch {formError("storageError");return false;}
   gmCustomTables=tables;
   renderGm();
@@ -3305,21 +3367,22 @@ function saveGmTables(tables) {
 
 function editGmTable(table) {
   if(!table&&gmCustomTables.length>=40){notify("gmTableLimit");return;}
+  const playset=table?normalizePlayset(table.playset):activePlayset;
   const options=Object.keys(gmDice).map(key=>option(key,gmDieLabel(key),table?.die??"d6")).join("");
   const help=language==="ru"?"Одна строка на исход. Введите диапазон, затем текст. Второй язык необязателен. Заполните все значения кости без пересечений.":
     "Put one outcome on each line. Enter the range, then the text. A second language is optional. Cover each value exactly once.";
-  modalForm(t(table?"gmEditTable":"gmAddTable"),`${input("gmTableName",table?.title??"","text","maxlength=80 required")}
+  modalForm(t(table?"gmEditTable":"gmAddTable"),`${playset?`<p>${t("playset")} · <strong dir="auto">${esc(playset.name)}</strong></p>`:""}${input("gmTableName",table?.title??"","text","maxlength=80 required")}
     <label>${t("gmTableDie")}<select name="gmTableDie">${options}</select></label>
     <p class="muted">${esc(help)} <code>1–3 | Сбой связи | Comms failure</code></p>
     <label>${t("gmTableRows")}<textarea name="gmTableRows" maxlength="65000" required>${esc(table?.source??"")}</textarea></label>`,data=>{
-    const next=parseGmTable(table?.id??uuid(),data.get("gmTableName"),data.get("gmTableDie"),data.get("gmTableRows"));
+    const next=parseGmTable(table?.id??uuid(),data.get("gmTableName"),data.get("gmTableDie"),data.get("gmTableRows"),playset);
     if(!next){formError("gmTableInvalid");return false;}
     return saveGmTables(table?gmCustomTables.map(item=>item.id===table.id?next:item):[...gmCustomTables,next]);
   },table?button("remove","gmRemoveTable",table.id,"danger"):"");
 }
 
 function handleGmAction(action,id) {
-  const custom=gmCustomTables.find(table=>table.id===id);
+  const custom=gmCustomTables.find(table=>table.id===id&&matchesActivePlayset(normalizePlayset(table.playset)));
   const table=custom??gmTables.find(value=>value.id===id);
   switch(action) {
     case "gmRoll": if(table)addGmRoll([table]);break;
@@ -3632,11 +3695,14 @@ function chooseGmMapPet() {
 }
 
 function generateGmCharacter() {
-  modalForm(t("gmCharacter"),`<label>${t("role")}<select name="role">${option("","gmRandom","")}${classOptions("")}</select></label>
+  const playset=activePlayset;
+  modalForm(t("gmCharacter"),`${playset?`<p>${t("playset")} · <strong dir="auto">${esc(playset.name)}</strong></p>`:""}
+    <label>${t("role")}<select name="role">${option("","gmRandom","")}${classOptions("")}</select></label>
     ${input("gmCharacterName","","text","maxlength=120")}`,async data=>{
     const selected=data.get("role");
     const role=classKeys.includes(selected)?selected:pick(classKeys);
     const record=draftCharacter(role,pick(attributes.slice(0,4)));
+    if(playset)record.playset={...playset};
     record.name=String(data.get("gmCharacterName")).trim();
     if(!record.name)record.generatedName=generateName();
     record.controller="gm";
@@ -3656,11 +3722,13 @@ Object.assign(words,{
   gmStopEnemy:"Закончить расстановку|Finish placing",gmEnemyPlaceHelp:"Кликните по клетке, чтобы сгенерировать и поставить врага.|Click a cell to generate and place an enemy.",
   gmEnemyPlaced:"Режим расстановки|Placement mode",gmEnemyPick:"Шаблон врага|Enemy template",gmEnemyRestore:"Восстановить стандартный шаблон|Restore default template",
   gmEnemyInvalid:"Проверьте название, диапазоны и строки с весами.|Check the name, ranges, and weighted rows.",
+  gmInstinct:"Инстинкт|Instinct",gmHealthPerWound:"ХП на рану|HP per wound",gmScrapCost:"Цена в скрапе|Scrap cost",
+  gmSourcePage:"стр. {0}|p. {0}",gmUnknownRange:"Оставьте обе границы пустыми, если характеристика не указана.|Leave both bounds blank when a stat is unspecified.",
   gmWeightHelp:"Одна строка на вариант: «вес | название». Веса относительные: 80, 15 и 5 дают 80%, 15% и 5%. Оставьте название после черты пустым для исхода «ничего».|One option per line: “weight | name”. Weights are proportional: 80, 15, and 5 give 80%, 15%, and 5%. Leave the name after the bar empty for a ‘nothing’ outcome.",
   gmNothing:"Ничего|Nothing"
 });
 
-const enemyStats=[...attributes,"health","wounds","armor"];
+const enemyStats=[...attributes,"health","wounds","armor","instinct"];
 const enemyPools=["gmRank","gmWeapon","gmArmour","gmLoadout"];
 const enemyTemplateKey="flight-ledger-bestiary";
 const defaultEnemies=[
@@ -3712,8 +3780,22 @@ function pickGmWeighted(rows) {
 
 const rollBetween=(min,max)=>min+Math.floor(Math.random()*(max-min+1));
 const enemyTitle=template=>bi(template.title);
-const enemyStatLabel=(key)=>key==="armor"?t("gmArmour"):t(key);
+const enemyStatLabel=(key,playset)=>t(({armor:"gmArmour",instinct:"gmInstinct",health:playset?"gmHealthPerWound":"health"})[key]??key);
 const enemyDefault=id=>defaultEnemies.find(template=>template.id===id);
+
+function bestiaryStats(template) {
+  const keys=template.source?["combat","instinct","wounds","health",...enemyStats.filter(key=>!["combat","instinct","wounds","health"].includes(key))]:enemyStats.slice(0,4);
+  return keys.flatMap(key=>{
+    const range=template.ranges[enemyStats.indexOf(key)];
+    if(!range)return [];
+    const [min,max]=range;
+    return `${enemyStatLabel(key,template.source)} ${min===max?min:range.join("–")}`;
+  }).join(" · ");
+}
+
+function bestiarySource(source) {
+  return source?`${source.playset} · ${fillMessage("gmSourcePage",source.page)}`:"";
+}
 
 function currentEnemyTemplates() {
   const templates=new Map(defaultEnemies.map(template=>[template.id,template]));
@@ -3721,13 +3803,26 @@ function currentEnemyTemplates() {
   return [...templates.values()];
 }
 
+function enemyTemplatePlayset(template) {
+  if(!template)return null;
+  const saved=normalizePlayset(template.playset);
+  if(saved)return saved;
+  return template.source?.playset==="Пока бегут Быки"&&typeof template.id==="string"&&template.id.startsWith("bulls-v6-")
+    ?normalizePlayset({id:bullsV6Fingerprint,name:template.source.playset}):null;
+}
+
+const bestiaryPlaysetRefs=()=>savedEnemies.map(enemyTemplatePlayset).filter(Boolean);
+
 function showBestiary() {
+  const groups=renderPlaysetCollection(currentEnemyTemplates(),"grid gm-template-grid bestiary-grid","playsetNoEnemyTemplates",
+    template=>`<article class="panel">
+      <h3>${esc(enemyTitle(template))}</h3>
+      ${template.source?`<small class="muted">${esc(bestiarySource(template.source))}</small>`:""}
+      <p class="muted">${esc(bestiaryStats(template))}</p>
+      <div class="actions">${button("edit","gmEnemyEdit",template.id)}</div></article>`,enemyTemplatePlayset);
   main.innerHTML=gmSections()+`<section class="panel"><h1>${t("gmBestiary")}</h1><p>${t("gmBestiaryHelp")}</p>
-    ${button("gmEnemyCreate","gmEnemyEdit","","primary")}
-    <div class="grid gm-template-grid">${currentEnemyTemplates().map(template=>`<article class="panel">
-    <h3>${esc(enemyTitle(template))}</h3>
-    <p class="muted">${enemyStats.slice(0,4).map((key,i)=>`${esc(enemyStatLabel(key))} ${template.ranges[i].join("–")}`).join(" · ")}</p>
-    <div class="actions">${button("edit","gmEnemyEdit",template.id)}</div></article>`).join("")}</div></section>`;
+    <div class="actions">${button("gmEnemyCreate","gmEnemyEdit","","primary")}${button("gmEnemyImport","gmEnemyImport")}</div>
+    <div id="bestiary-groups" class="playset-groups">${groups}</div></section>`;
 }
 
 function saveEnemyTemplates(templates) {
@@ -3739,23 +3834,28 @@ function saveEnemyTemplates(templates) {
 
 function editEnemyTemplate(id) {
   const template=currentEnemyTemplates().find(item=>item.id===id);
+  const playset=template?enemyTemplatePlayset(template):activePlayset;
   const preset=template&&enemyDefault(template.id)&&!savedEnemies.some(saved=>saved.id===template.id);
-  const ranges=template?.ranges??enemyStats.map((key,i)=>i<7?[20,40]:i===7?[8,12]:[0,1]);
+  const ranges=template?.ranges??enemyStats.map((key,i)=>key==="instinct"?null:i<7?[20,40]:key==="health"?[8,12]:[0,1]);
   const pools=template?.pools??enemyPools.map(()=> "");
   modalForm(t(template?"gmEnemyEdit":"gmEnemyCreate"),
+    (playset?`<p>${t("playset")} · <strong dir="auto">${esc(playset.name)}</strong></p>`:"")+
     input("name",template?enemyTitle(template):"","text","required maxlength=100")+
     `<label class="check"><input type="checkbox" name="human" ${template?.human?"checked":""}>${t("gmPersonalName")}</label>
-    <fieldset><legend>${t("gmEnemyStats")}</legend>${enemyStats.map((key,i)=>`<div class="grid gm-range">
-      <strong>${esc(enemyStatLabel(key))}</strong>${["gmMinValue","gmMaxValue"].map((label,j)=>`<label>${t(label)}<input type="number" name="${key}-${j}" min="0" max="9999" step="1" value="${ranges[i][j]}" required></label>`).join("")}</div>`).join("")}</fieldset>
+    <fieldset><legend>${t("gmEnemyStats")}</legend><p class="muted">${t("gmUnknownRange")}</p>${enemyStats.map((key,i)=>`<div class="grid gm-range">
+      <strong>${esc(enemyStatLabel(key,template?.source))}</strong>${["gmMinValue","gmMaxValue"].map((label,j)=>`<label>${t(label)}<input type="number" name="${key}-${j}" min="0" max="9999" step="1" value="${ranges[i]?.[j]??""}"></label>`).join("")}</div>`).join("")}</fieldset>
     <p class="muted">${t("gmWeightHelp")}</p>`+enemyPools.map((key,i)=>`<label>${t(key)}<textarea name="${key}" rows="3" maxlength="16000">${esc(pools[i])}</textarea></label>`+(i?gmCatalogWeightField(key,["","weapon","armor",""][i]):"")).join(""),
     data=>{
       const name=String(data.get("name")).trim();
-      const bounds=enemyStats.map(key=>[Number(data.get(key+"-0")),Number(data.get(key+"-1"))]);
+      const bounds=enemyStats.map(key=>{
+        const values=[data.get(key+"-0"),data.get(key+"-1")];
+        return values.every(value=>value==="")?null:values.map(value=>value===""?NaN:Number(value));
+      });
       const lists=enemyPools.map(key=>String(data.get(key)));
-      if(!name||bounds.some(([min,max])=>min>max)||lists.some(list=>!parseGmWeights(list))){
+      if(!name||bounds.some(range=>range&&(!range.every(Number.isFinite)||range[0]>range[1]))||lists.some(list=>!parseGmWeights(list))){
         formError("gmEnemyInvalid");return false;
       }
-      const updated={id:template?.id??uuid(),title:preset&&name===enemyTitle(template)?template.title:name,human:data.has("human"),ranges:bounds,pools:lists};
+      const updated={...template,id:template?.id??uuid(),title:template&&name===enemyTitle(template)?template.title:name,human:data.has("human"),ranges:bounds,pools:lists,...(playset?{playset}:{})};
       return saveEnemyTemplates([...savedEnemies.filter(item=>item.id!==updated.id),updated]);
     },template&&!preset?button(enemyDefault(id)?"gmEnemyRestore":"remove","gmEnemyRemove",id,"danger"):"");
 }
@@ -3769,9 +3869,13 @@ function removeEnemyTemplate(id) {
 
 function chooseMapEnemy() {
   const boardId=map.id;
-  modalForm(t("gmAddEnemy"),`<label>${t("gmEnemyPick")}<select name="enemy">${currentEnemyTemplates().map(template=>
-    option(template.id,enemyTitle(template))).join("")}</select></label><p>${t("gmEnemyPlaceHelp")}</p>`,data=>{
-    const template=currentEnemyTemplates().find(item=>item.id===data.get("enemy"));
+  const templates=currentEnemyTemplates().map(template=>({template,id:enemyTemplatePlayset(template)?.id??""}));
+  const groups=playsetGroups().flatMap(group=>{
+    const options=templates.filter(entry=>entry.id===group.id).map(({template})=>option(template.id,enemyTitle(template))).join("");
+    return options&&activePlayset?`<optgroup label="${esc(group.name)}">${options}</optgroup>`:options;
+  }).join("");
+  modalForm(t("gmAddEnemy"),`<label>${t("gmEnemyPick")}<select name="enemy">${groups}</select></label><p>${t("gmEnemyPlaceHelp")}</p>`,data=>{
+    const template=templates.find(entry=>entry.template.id===data.get("enemy")&&(!entry.id||entry.id===activePlayset?.id))?.template;
     if(map?.id!==boardId||!template)return;
     enemyPlacement={mapId:boardId,template};
     brush="";
@@ -3781,10 +3885,13 @@ function chooseMapEnemy() {
 
 function rollEnemy(template) {
   const [rank,...gear]=template.pools.map(pool=>pickGmWeighted(parseGmWeights(pool)??[]));
-  const stats=Object.fromEntries(template.ranges.map(([min,max],i)=>[enemyStats[i],rollBetween(min,max)]));
+  const stats=Object.fromEntries(enemyStats.flatMap((key,i)=>{
+    const range=template.ranges[i];
+    return range?[[key,rollBetween(...range)]]:[];
+  }));
   const title=enemyTitle(template);
   const name=[rank,template.human?bi(generateName()):title].filter(Boolean).join(" ");
-  return {name,enemy:{title,rank,stats,gear}};
+  return {name,enemy:{title,rank,stats,gear,...(template.source?{source:template.source}:{})}};
 }
 
 async function placeMapEnemy({x,y}) {
@@ -3796,17 +3903,22 @@ async function placeMapEnemy({x,y}) {
 
 function normalizeMapEnemy(value) {
   if(!value||typeof value!=="object")return null;
+  const source=value.source&&typeof value.source==="object"&&str(value.source.playset,120)?{
+    playset:str(value.source.playset,120),page:n(value.source.page,1,9999),cost:n(value.source.cost,0,9999)
+  }:null;
   return {title:str(value.title,100),rank:str(value.rank,100),
-    stats:Object.fromEntries(enemyStats.map(key=>[key,n(value.stats?.[key],0,9999)])),
-    gear:enemyPools.slice(1).map((_,i)=>str(Array.isArray(value.gear)?value.gear[i]:"",220))};
+    stats:Object.fromEntries(enemyStats.filter(key=>Number.isFinite(value.stats?.[key])).map(key=>[key,n(value.stats[key],0,9999)])),
+    gear:enemyPools.slice(1).map((_,i)=>str(Array.isArray(value.gear)?value.gear[i]:"",220)),...(source?{source}:{})};
 }
 
 function renderEnemyDetails(token) {
   const enemy=normalizeMapEnemy(token.enemy);
   if(!enemy)return "";
   return `<section class="map-pet-details"><h3>${esc(token.name)}</h3><p>${esc(enemy.title)}</p>
-    <dl class="gm-enemy-stats">${enemyStats.map(key=>`<div><dt>${esc(enemyStatLabel(key))}</dt><dd>${enemy.stats[key]}</dd></div>`).join("")}
-    ${enemyPools.slice(1).map((key,i)=>`<div><dt>${t(key)}</dt><dd>${esc(enemy.gear[i]||t("gmNothing"))}</dd></div>`).join("")}</dl></section>`;
+    ${enemy.source?`<p class="muted">${esc(bestiarySource(enemy.source))}</p>`:""}
+    <dl class="gm-enemy-stats">${Object.entries(enemy.stats).map(([key,value])=>`<div><dt>${esc(enemyStatLabel(key,enemy.source))}</dt><dd>${value}</dd></div>`).join("")}
+    ${enemy.source?`<div><dt>${t("gmScrapCost")}</dt><dd>${enemy.source.cost}</dd></div>`:""}
+    ${enemyPools.slice(1).flatMap((key,i)=>enemy.source&&!enemy.gear[i]?[]:`<div><dt>${t(key)}</dt><dd>${esc(enemy.gear[i]||t("gmNothing"))}</dd></div>`).join("")}</dl></section>`;
 }
 
 
@@ -3816,6 +3928,7 @@ Object.assign(words,{
   gmLootSubstances:"Вещества|Substances",gmLootJunk:"Хлам и расходники|Junk and supplies",
   gmLootCategory:"Категория|Category",gmLootRoll:"Бросить на лут|Roll for loot",
   gmLootRows:"Варианты и веса|Outcomes and weights",gmLootInvalid:"Укажите название и хотя бы один вариант с положительным весом.|Enter a name and at least one outcome with a positive weight.",
+  gmLootEmpty:"В этой группе нет таблиц лута.|No loot tables in this group.",
   gmPickCatalogItem:"Предмет из справочника|Catalog item",gmAddCatalogItem:"Добавить строку|Add row",gmLootWeight:"Вес|Weight",
   gmMoneyRoll:"Бросить на деньги|Roll for credits",gmMoneyContext:"За что или откуда (необязательно)|Charge or source (optional)",
   gmRangeError:"Минимум должен быть меньше максимума или равен ему.|The minimum must be less than or equal to the maximum.",
@@ -3835,6 +3948,7 @@ const defaultLoot=[
 ];
 let customLoot=readGmList(gmLootKey);
 let lootResult=null;
+const lootPlaysetRefs=()=>customLoot.map(table=>normalizePlayset(table.playset)).filter(Boolean);
 
 const diseaseOutcomes={
   gmScratch:"45 |\n30 | Ржавый зуд | Rust itch\n15 | Пепельная сыпь | Ash rash\n10 | Споровая лихорадка | Spore fever",
@@ -3849,12 +3963,19 @@ function allLootTables() {
 }
 
 function showGmLoot() {
+  const groups=renderPlaysetCollection(allLootTables(),"grid gm-template-grid","gmLootEmpty",table=>`<article class="panel">
+    <h3>${esc(bi(table.title))}</h3><p class="muted">${t(gmLootCategories[table.category])}</p>
+    <div class="actions">${button("gmLootRoll","gmLootRoll",table.id,"primary")}${button("edit","gmLootEdit",table.id)}</div></article>`);
   main.innerHTML=gmSections()+`<section class="panel"><h1>${t("gmLoot")}</h1>
     <div class="actions">${button("gmLootNew","gmLootEdit","","primary")}${button("gmMoneyRoll","gmMoney")}${button("gmDiseaseRoll","gmDisease")}</div>
-    <p id="gm-loot-result" role="status">${lootResult?`<strong>${esc(bi(lootResult.title))}</strong> · ${esc(lootResult.item||t("gmNothing"))}`:""}</p>
-    <div class="grid gm-template-grid">${allLootTables().map(table=>`<article class="panel">
-    <h3>${esc(bi(table.title))}</h3><p class="muted">${t(gmLootCategories[table.category])}</p>
-    <div class="actions">${button("gmLootRoll","gmLootRoll",table.id,"primary")}${button("edit","gmLootEdit",table.id)}</div></article>`).join("")}</div></section>`;
+    <p id="gm-loot-result" role="status"></p><div id="loot-groups" class="playset-groups">${groups}</div></section>`;
+  renderLootResult();
+}
+
+function renderLootResult() {
+  const output=$("#gm-loot-result");
+  const visible=lootResult&&(!lootResult.playsetId||lootResult.playsetId===activePlayset?.id);
+  if(output)output.textContent=visible?`${bi(lootResult.title)} · ${lootResult.item||t("gmNothing")}`:"";
 }
 
 function gmCatalogWeightField(target,kind="") {
@@ -3889,13 +4010,15 @@ function saveLootTables(tables) {
 
 function editLootTable(id) {
   const table=allLootTables().find(item=>item.id===id);
+  const playset=table?normalizePlayset(table.playset):activePlayset;
   const preset=table&&defaultLoot.some(item=>item.id===id)&&!customLoot.some(item=>item.id===id);
-  modalForm(t(table?"gmLootEdit":"gmLootNew"),input("name",table?bi(table.title):"","text","required maxlength=100")+
+  modalForm(t(table?"gmLootEdit":"gmLootNew"),(playset?`<p>${t("playset")} · <strong dir="auto">${esc(playset.name)}</strong></p>`:"")+
+    input("name",table?bi(table.title):"","text","required maxlength=100")+
     `<label>${t("gmLootCategory")}<select name="category">${Object.entries(gmLootCategories).map(([key,label])=>option(key,label,table?.category??"junk")).join("")}</select></label>
     <p class="muted">${t("gmWeightHelp")}</p><label>${t("gmLootRows")}<textarea name="gmLootRows" rows="7" maxlength="16000" required>${esc(table?.rows??"")}</textarea></label>`+gmCatalogWeightField("gmLootRows"),data=>{
       const name=String(data.get("name")).trim(), rows=String(data.get("gmLootRows"));
       if(!name||!parseGmWeights(rows)?.length){formError("gmLootInvalid");return false;}
-      const edited={id:table?.id??uuid(),title:preset&&name===bi(table.title)?table.title:name,category:data.get("category"),rows};
+      const edited={id:table?.id??uuid(),title:table&&name===bi(table.title)?table.title:name,category:data.get("category"),rows,...(playset?{playset}:{})};
       return saveLootTables([...customLoot.filter(item=>item.id!==edited.id),edited]);
     },table&&!preset?button(defaultLoot.some(item=>item.id===id)?"gmLootReset":"remove","gmLootRemove",id,"danger"):"");
 }
@@ -3910,9 +4033,8 @@ function removeLootTable(id) {
 function rollGmLoot(id) {
   const table=allLootTables().find(item=>item.id===id);
   if(!table)return;
-  lootResult={title:table.title,item:pickGmWeighted(parseGmWeights(table.rows)??[])};
-  const output=$("#gm-loot-result");
-  if(output)output.textContent=`${bi(lootResult.title)} · ${lootResult.item||t("gmNothing")}`;
+  lootResult={title:table.title,item:pickGmWeighted(parseGmWeights(table.rows)??[]),playsetId:normalizePlayset(table.playset)?.id??""};
+  renderLootResult();
 }
 
 function gmMoneyDialog() {
@@ -4848,6 +4970,7 @@ Object.assign(words,{
 });
 let gmSection="tools";
 let patchDb;
+let patchPlaysets;
 function openPatchDb() {
   patchDb??=new Promise((resolve,reject)=>{
     const request=indexedDB.open("flight-ledger-quest-patches",1);
@@ -4867,14 +4990,32 @@ async function questPatchIO(method,value) {
     tx.onerror=()=>reject(tx.error);
   });
 }
+
+function questPatchPlaysetRefs() {
+  patchPlaysets??=openPatchDb().then(base=>new Promise((resolve,reject)=>{
+    const request=base.transaction("patches").objectStore("patches").openCursor();
+    const sources=new Map();
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+      const cursor=request.result;
+      if(!cursor){resolve([...sources.values()]);return;}
+      const playset=normalizePlayset(cursor.value.playset);
+      if(playset)sources.set(playset.id,playset);
+      cursor.continue();
+    };
+  })).catch(error=>{patchPlaysets=null;throw error;});
+  return patchPlaysets;
+}
+
 function normalizeQuestPatches(list) {
   if(!Array.isArray(list))return [];
   const found=new Map();
   for(const entry of list){
     if(!entry||typeof entry.id!=="string"||!/^[a-z0-9-]{16,64}$/i.test(entry.id))continue;
     const name=str(entry.name,100).trim(),desc=str(entry.desc,1200);
+    const playset=normalizePlayset(entry.playset);
     if(name&&!found.has(entry.id))found.set(entry.id,{id:entry.id,name,desc,
-      image:validImage(entry.image)&&entry.image.length<=160000?entry.image:""});
+      image:validImage(entry.image)&&entry.image.length<=160000?entry.image:"",...(playset?{playset}:{})});
   }
   return [...found.values()];
 }
@@ -4895,19 +5036,22 @@ function gmSections() {
 }
 
 function showQuestPatches() {
-  main.innerHTML=gmSections()+`<section class="panel"><h1>${t("questPatches")}</h1>
-    <p>${t("questPatchHelp")}</p>${button("questPatchCreate","questPatchCreate","","primary")}
-    <div id="quest-library" class="quest-patch-list" aria-live="polite"></div></section>`;
+  main.innerHTML=gmSections()+`<section class="panel"><h1>${t("questPatches")}</h1><p>${t("questPatchHelp")}</p>
+    <div class="actions">${button("questPatchCreate","questPatchCreate","","primary")}</div>
+    <div id="quest-library" class="playset-groups" aria-live="polite">${t("loading")}</div></section>`;
   const target=$("#quest-library");
   questPatchIO("getAll").then(patches=>{
     if(!target.isConnected)return;
-    target.innerHTML=patches.map(patch=>`<div>${questPatchTile(patch)}<div class="actions">
-      ${button("questPatchAward","questPatchAward",patch.id)}${button("questPatchShare","questPatchShare",patch.id)}</div></div>`).join("")
-      ||`<p>${t("questPatchEmpty")}</p>`;
-  }).catch(report);
+    target.innerHTML=renderPlaysetCollection(patches,"quest-patch-list","questPatchEmpty",patch=>`<div>${questPatchTile(patch)}<div class="actions">
+      ${button("questPatchAward","questPatchAward",patch.id)}${button("questPatchShare","questPatchShare",patch.id)}</div></div>`);
+  }).catch(error=>{
+    if(target.isConnected)target.textContent=t("storageError");
+    report(error);
+  });
 }
 function editQuestPatch() {
-  modalForm(t("questPatchCreate"),`${input("name","","text","required maxlength=100")}
+  const playset=activePlayset;
+  modalForm(t("questPatchCreate"),`${playset?`<p>${t("playset")} · <strong dir="auto">${esc(playset.name)}</strong></p>`:""}${input("name","","text","required maxlength=100")}
     ${textarea("desc","")}<label>${t("questPatchImage")}<input type="file" name="patchImage"
       accept="image/png,image/jpeg,image/gif,image/webp,image/avif"></label>`,async data=>{
     const name=String(data.get("name")).trim();
@@ -4923,7 +5067,8 @@ function editQuestPatch() {
       }
       catch {formError("mapImageError");return false;}
     }
-    await questPatchIO("put",{id:uuid(),name,desc:str(data.get("desc"),1200).trim(),image});
+    await questPatchIO("put",{id:uuid(),name,desc:str(data.get("desc"),1200).trim(),image,...(playset?{playset}:{})});
+    if(playset)patchPlaysets=null;
     showQuestPatches();
   });
 }
@@ -4935,7 +5080,7 @@ function addAward(c,patch) {
 async function selectPatchRecipients(id) {
   const patch=await questPatchIO("get",id);
   if(!patch)return;
-  const crew=(await readAllRecords("listing")).filter(c=>c.controller!=="gm");
+  const crew=(await readAllRecords("listing")).filter(c=>c.controller!=="gm"&&matchesActivePlayset(c.playset));
   if(!crew.length){notify("questPatchNoCrew");return;}
   modalForm(t("questPatchAward"),questPatchTile(patch)+`<div class="grid">${crew.map(c=>
     `<label class="check"><input type="checkbox" name="recipient" value="${esc(c.id)}"><span>${esc(nameOf(c))}</span></label>`).join("")}</div>`,async data=>{
@@ -5010,6 +5155,382 @@ function importQuestPatch() {
     await changeCharacter(c=>addAward(c,patch));
     notify("saved");
   },"","questPatchImport");
+}
+
+
+Object.assign(words,{
+  playsets:"Плейсеты|Playsets", playset:"Плейсет|Playset", playsetChoice:"Набор шаблонов|Template set",
+  playsetClassic:"Классический Mothership|Classic Mothership", playsetImport:"Загрузить PDF плейсета|Import playset PDF",
+  playsetNoEnemyTemplates:"В этой группе нет шаблонов.|No templates in this group.",
+  playsetLibraryHelp:"Загрузите PDF с устройства и выберите нужный набор на вкладке «Дом». Файлы хранятся на этом устройстве.|Import a PDF from your device, then select its set in Home. Files are stored on this device.",
+  playsetEmpty:"Загруженных плейсетов пока нет.|No playsets imported yet.", playsetName:"Название плейсета|Playset name",
+  playsetRename:"Переименовать|Rename", playsetRemove:"Удалить PDF плейсета?|Remove this playset PDF?",
+  playsetRemoveHelp:"PDF исчезнет из библиотеки. В существующих листах сохранится название плейсета.|The PDF will be removed from the library. Existing sheets keep the playset name.",
+  playsetSavePdf:"Скачать PDF плейсета|Download playset PDF", playsetInvalid:"Выберите файл PDF.|Choose a PDF file.",
+  playsetTooLarge:"Максимальный размер PDF — 25 МБ.|The maximum PDF size is 25 MB.",
+  playsetMissing:"Загрузите PDF этого плейсета на данном устройстве.|Import this playset PDF on this device.",
+  playsetHelp:"PDF используется как справочник. Для ввода своего класса и значений из файла выберите ручное создание.|The PDF is a reference. Use manual creation to enter a class and values from the file.",
+  playsetManualHelp:"Заполните класс и параметры по своему PDF. Доступные поля и броски основаны на Mothership 1e.|Enter the class and values from your PDF. The available fields and rolls use Mothership 1e.",
+  playsetClass:"Класс из плейсета|Playset class", playsetBaseClass:"Базовый класс листа|Base sheet class"
+});
+
+const playsetLimit=25*1024*1024;
+let playsetDatabase;
+let activePlayset=null;
+
+function openPlaysetDatabase() {
+  playsetDatabase??=new Promise((resolve,reject)=>{
+    const request=indexedDB.open("flight-ledger-playsets",1);
+    request.onupgradeneeded=()=>{
+      request.result.createObjectStore("catalog",{keyPath:"id"});
+      request.result.createObjectStore("pdfs");
+    };
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+  return playsetDatabase;
+}
+
+async function readPlaysets(store="catalog",id) {
+  const database=await openPlaysetDatabase();
+  return new Promise((resolve,reject)=>{
+    const records=database.transaction(store).objectStore(store);
+    const request=id===undefined?records.getAll():records.get(id);
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+}
+
+async function writePlayset(record,pdf,remove=false) {
+  const database=await openPlaysetDatabase();
+  return new Promise((resolve,reject)=>{
+    const transaction=database.transaction(["catalog","pdfs"],"readwrite");
+    const catalog=transaction.objectStore("catalog"), pdfs=transaction.objectStore("pdfs");
+    transaction.oncomplete=resolve;
+    transaction.onabort=()=>reject(transaction.error);
+    if(remove){
+      catalog.delete(record.id);
+      pdfs.delete(record.id);
+    }else if(pdf){
+      catalog.put(record);
+      pdfs.put(pdf,record.id);
+    }else{
+      const current=catalog.get(record.id);
+      current.onsuccess=()=>{
+        if(current.result)catalog.put({...current.result,name:record.name});
+      };
+    }
+  });
+}
+
+const normalizePlaysetName=value=>str(value,120).trim();
+function normalizePlayset(value) {
+  if(typeof value?.id!=="string"||!/^[a-f0-9-]{16,64}$/i.test(value.id))return null;
+  const name=normalizePlaysetName(value.name);
+  if(!name)return null;
+  return {id:value.id,name,characterClass:normalizePlaysetName(value.characterClass)};
+}
+
+function playsetOptions(rows,selected="") {
+  return option("","playsetClassic",selected)+[...rows].sort((a,b)=>a.name.localeCompare(b.name,language)).map(row=>
+    `<option value="${esc(row.id)}" ${row.id===selected?"selected":""}>${esc(row.name)}</option>`).join("");
+}
+
+function playsetGroups() {
+  const classic={key:"classic",id:"",name:t("playsetClassic")};
+  return activePlayset?[classic,{key:"playset",id:activePlayset.id,name:activePlayset.name}]:[classic];
+}
+
+const activePlaysetIds=()=>activePlayset?["",activePlayset.id]:[""];
+const matchesActivePlayset=playset=>!playset?.id||playset.id===activePlayset?.id;
+
+function renderPlaysetCollection(records,listClass,empty,card,playsetOf=record=>normalizePlayset(record.playset)) {
+  const entries=records.map(record=>({record,id:playsetOf(record)?.id??""}));
+  return playsetGroups().map(group=>{
+    const cards=entries.filter(entry=>entry.id===group.id).map(({record})=>card(record)).join("");
+    return `<section data-playset-group="${group.key}">${activePlayset?`<h2 dir="auto">${esc(group.name)}</h2>`:""}
+      ${cards?`<div class="${listClass}">${cards}</div>`:`<p class="muted">${t(empty)}</p>`}</section>`;
+  }).join("");
+}
+
+function homePlaysetPicker() {
+  return `<label class="home-playset">${t("playsetChoice")}<select id="home-playset">${playsetOptions(activePlayset?[activePlayset]:[],activePlayset?.id)}</select></label>`;
+}
+
+async function loadHomePlaysets() {
+  const select=$("#home-playset");
+  const refresh=()=>{
+    const previous=activePlayset?.id;
+    activePlayset=normalizePlayset({id:select.value,name:select.selectedOptions[0]?.textContent});
+    if(previous!==activePlayset?.id){
+      if(current&&!matchesActivePlayset(current.playset))current=null;
+      enemyPlacement=null;
+    }
+  };
+  select.addEventListener("change",refresh);
+  try{
+    const [documents,sheets,patches]=await Promise.all([readPlaysets(),readCrewPlaysetRefs(),questPatchPlaysetRefs().catch(()=>[])]);
+    if(!select.isConnected)return;
+    const choices=new Map();
+    for(const entry of [...gmTablePlaysetRefs(),...bestiaryPlaysetRefs(),...lootPlaysetRefs(),...patches,...sheets,...documents])choices.set(entry.id,entry);
+    select.innerHTML=playsetOptions([...choices.values()],activePlayset?.id);
+    refresh();
+  }catch(error){
+    if(select.isConnected)report(error);
+  }
+}
+
+function choosePlaysetFile() {
+  chooseFile("application/pdf,.pdf",async file=>{
+    if(file.size>playsetLimit){notify("playsetTooLarge");return;}
+    if(!/%PDF-\d\.\d/u.test(await file.slice(0,1024).text())){notify("playsetInvalid");return;}
+    const digest=crypto.subtle?await crypto.subtle.digest("SHA-256",await file.arrayBuffer()):null;
+    const id=digest?Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join(""):uuid();
+    const name=normalizePlaysetName(file.name.replace(/\.pdf$/iu,""))||t("playset");
+    const existing=await readPlaysets("catalog",id);
+    if(!existing)await writePlayset({id,name,filename:file.name,size:file.size},new Blob([file],{type:"application/pdf"}));
+    if(mainView==="playsets")await loadPlaysetLibrary();
+    notify("saved");
+  });
+}
+
+function renderPlaysets() {
+  main.innerHTML=`<section class="hero"><h1>${t("playsets")}</h1><p>${t("playsetLibraryHelp")}</p>
+    <div class="actions">${button("playsetImport","playsetImport","","primary")}</div></section>
+    <section class="panel"><div id="playset-list" class="list" aria-live="polite">${t("loading")}</div></section>`;
+  loadPlaysetLibrary();
+}
+
+async function loadPlaysetLibrary() {
+  const list=$("#playset-list");
+  if(!list)return;
+  try{
+    const rows=(await readPlaysets()).sort((a,b)=>a.name.localeCompare(b.name,language));
+    if(!list.isConnected)return;
+    const sizes=new Intl.NumberFormat(language,{style:"unit",unit:"megabyte",maximumFractionDigits:2});
+    list.innerHTML=rows.map(row=>`<article><h3 dir="auto">${esc(row.name)}</h3>
+      <p class="muted" dir="auto">${esc(row.filename)} · ${sizes.format(row.size/1024/1024)}</p>
+      <div class="actions">${button("playsetSavePdf","playsetSave",row.id)}${button("playsetRename","playsetRename",row.id)}${button("remove","playsetRemove",row.id,"danger")}</div>
+    </article>`).join("")||`<p class="muted">${t("playsetEmpty")}</p>`;
+  }catch(error){
+    if(list.isConnected)list.textContent=t("storageError");
+    report(error);
+  }
+}
+
+async function editPlayset(id,remove=false) {
+  const row=await readPlaysets("catalog",id);
+  if(!row)return;
+  if(remove){
+    modalForm(t("playsetRemove"),`<p><strong dir="auto">${esc(row.name)}</strong></p><p>${t("playsetRemoveHelp")}</p>`,async()=>{
+      await writePlayset(row,null,true);
+      await loadPlaysetLibrary();
+    },"","remove","danger");
+  }else{
+    modalForm(t("playsetRename"),input("playsetName",row.name,"text",'maxlength="120" required'),async data=>{
+      const name=normalizePlaysetName(data.get("playsetName"));
+      if(!name){formError("playsetName");return false;}
+      await writePlayset({id,name});
+      await loadPlaysetLibrary();
+    });
+  }
+}
+
+async function downloadPlayset(id) {
+  const row=await readPlaysets("catalog",id);
+  const pdf=row&&await readPlaysets("pdfs",id);
+  if(!pdf){notify("playsetMissing");return;}
+  const stem=(row.filename||row.name).replace(/\.pdf$/iu,"").replace(/[<>:"/\\|?*\p{Cc}]/gu,"_").slice(0,120);
+  await download(`${stem||"playset"}.pdf`,new Uint8Array(await pdf.arrayBuffer()),"application/pdf");
+}
+
+
+Object.assign(words,{
+  gmEnemyImport:"Импорт из плейсета|Import from playset",gmImportSelected:"Добавить выбранные|Add selected",
+  gmImportNeedsPdf:"Сначала загрузите PDF в разделе «Плейсеты».|Import a PDF in Playsets first.",
+  gmImportUnsupported:"Для этого PDF нет проверенного набора шаблонов. Сейчас доступен импорт из «Пока бегут Быки», редакция 6.|There is no verified template set for this PDF. Import is available for While the Bulls Run, revision 6.",
+  gmImportBulls:"Кланмены из главы 5. ХП указаны за одну рану.|Clansmen from Chapter 5. HP is shown per wound.",
+  gmImportAlready:"Уже в бестиарии|Already in the bestiary",gmImported:"Добавлено шаблонов|Templates added",
+  gmImportChooseHome:"Выберите плейсет на вкладке «Дом».|Select the playset in Home."
+});
+
+const bullsV6Fingerprint="5656061c93d5528e098a92c19ff8efd86ba9d262ab374dc828346bf829b84288";
+// Chapter 5's roster, checked against the individual profiles on pages 21–24.
+const bullsV6Roster=[
+  ["fixer","Фиксер|Fixer",21,17,35,40,2,15,"Money Shot"],
+  ["tech-warrior","Техновоин|Tech Warrior",22,17,35,45,2,15,"Пистолет-пулемёт|Submachine gun"],
+  ["war-mechanic","Вар-механик|War Mechanic",22,17,35,45,2,15,"Ружьё|Shotgun"],
+  ["powdermonkey","Паудерманки|Powdermonkey",22,18,45,45,2,40,"40-мм гранатомёт|40 mm grenade launcher"],
+  ["corpseman","Мясник|Corpseman",22,23,40,40,3,20,"Обрез ружья, мачете|Sawed-off shotgun, machete"],
+  ["scrapper","Скрапер|Scrapper",23,18,30,50,2,10,"Пистолет|Pistol"],
+  ["warboy","Варбой|Warboy",23,24,50,45,3,15,"Автомат, топор|Automatic rifle, axe"],
+  ["berserker","Берсерк|Berserker",23,22,65,15,3,45,"Двустволка, абордажный топор|Double-barrel shotgun, boarding axe"],
+  ["hunter","Охотник|Hunter",24,19,55,45,2,15,"Крупнокалиберная винтовка, охотничий нож|Large-caliber rifle, hunting knife"],
+  ["wheeler","Гоняла|Wheeler",24,18,35,50,2,10,"Тяжёлый пистолет|Heavy pistol"]
+];
+
+function bestiaryPlaysetTemplates(id,name="Пока бегут Быки") {
+  if(id!==bullsV6Fingerprint)return [];
+  return bullsV6Roster.map(([key,title,page,cost,combat,instinct,wounds,health,weapon])=>{
+    const stats={combat,instinct,wounds,health};
+    return {id:`bulls-v6-${key}`,title,human:false,playset:{id,name},source:{playset:"Пока бегут Быки",page,cost},
+      ranges:enemyStats.map(stat=>Object.hasOwn(stats,stat)?[stats[stat],stats[stat]]:null),pools:["",`1 | ${weapon}`,"",""]};
+  });
+}
+
+async function importBestiaryPlayset() {
+  const rows=await readPlaysets();
+  if(!rows.length){
+    modal.innerHTML=`<h2>${t("gmEnemyImport")}</h2><p>${t("gmImportNeedsPdf")}</p>
+      <div class="actions">${button("playsets","gmEnemyPlaysets","","primary")}${button("done","close")}</div>`;
+    if(!modal.open)modal.showModal();
+    return;
+  }
+  rows.sort((a,b)=>a.name.localeCompare(b.name,language));
+  const first=rows.find(row=>row.id===activePlayset?.id)??rows.find(row=>row.id===bullsV6Fingerprint)??rows[0];
+  const choices=rows.map(row=>`<option value="${esc(row.id)}" ${row.id===first.id?"selected":""}>${esc(row.name)}</option>`).join("");
+  modalForm(t("gmEnemyImport"),`<label>${t("playset")}<select name="sourcePlayset">${choices}</select></label>
+    <div id="bestiary-import-preview" aria-live="polite"></div>`,data=>{
+    const playset=rows.find(row=>row.id===data.get("sourcePlayset"));
+    if(!playset)return;
+    const chosen=new Set(data.getAll("enemyTemplate"));
+    const current=readGmList(enemyTemplateKey);
+    const existing=new Set(current.map(template=>template.id));
+    const additions=bestiaryPlaysetTemplates(playset.id,playset.name).filter(template=>chosen.has(template.id)&&!existing.has(template.id));
+    if(!additions.length)return;
+    if(saveEnemyTemplates([...current,...additions])===false)return false;
+    notify("gmImported",String(additions.length)+(activePlayset?.id===playset.id?"":`. ${t("gmImportChooseHome")}`));
+  },"","gmImportSelected");
+  const form=modal.querySelector("form"), select=form.elements.sourcePlayset, preview=form.querySelector("#bestiary-import-preview");
+  const submit=form.querySelector('[type="submit"]');
+  const syncSubmit=()=>{submit.disabled=!preview.querySelector('input:checked:not(:disabled)');};
+  const renderPreview=()=>{
+    const templates=bestiaryPlaysetTemplates(select.value);
+    const existing=new Set(readGmList(enemyTemplateKey).map(template=>template.id));
+    preview.innerHTML=templates.length?`<p class="muted">${t("gmImportBulls")}</p><div class="list">${templates.map(template=>{
+      const saved=existing.has(template.id);
+      const weapon=bi(parseGmWeights(template.pools[1])[0].text);
+      return `<article><label class="check"><input type="checkbox" name="enemyTemplate" value="${esc(template.id)}" ${saved?"disabled":"checked"}>
+        <strong>${esc(enemyTitle(template))}</strong></label><p class="muted">${esc(bestiaryStats(template))}</p>
+        <p class="muted">${esc(weapon)} · ${t("gmScrapCost")} ${template.source.cost}</p>
+        ${saved?`<small>${t("gmImportAlready")}</small>`:""}</article>`;
+      }).join("")}</div>`:`<p class="muted">${t("gmImportUnsupported")}</p>`;
+    syncSubmit();
+  };
+  select.addEventListener("change",renderPreview);
+  preview.addEventListener("change",syncSubmit);
+  renderPreview();
+}
+
+
+Object.assign(words,{
+  playsetRolls:"Броски плейсета|Playset rolls",
+  playsetRollUnsupported:"Для этого плейсета доступны обычные кости. Есть готовые броски для PDF «Пока бегут Быки», редакция 6.|Use the regular dice for this playset. Preset rolls are available for the revision 6 PDF of While the Bulls Run.",
+  bullsOrigin:"Происхождение и класс|Origin and class",bullsBattery:"Стартовая социальная батарея|Starting Social Battery",
+  bullsDebt:"Текущий долг|Current Debt",bullsBurnout:"Выгорание социальной батареи|Social Battery burnout",
+  bullsLegs:"Число плеч маршрута|Number of route legs",bullsLegsTravelled:"Пройдено плеч|Legs travelled",
+  bullsComponent:"Критический урон по узлу|Critical component damage",bullsBreakdown:"Неисправность автомобиля|Vehicle malfunction",
+  bullsLida:"Таблица поломок «Лиды»|Lida breakdown table",bullsFormula:"Формула|Formula"
+});
+
+const bullsOriginResults=[
+  "Варчиф → Рейдер|Warchief → Raider","Оружейник → Ганмастер|Gunsmith → Gunmaster",
+  "Механик → Гризманки|Mechanic → Grease Monkey","Органик → Штурмовой хирург|Tribe Organic → Assault Surgeon",
+  "Техномансер → Визард|Technomancer → Wizard","Кэшмонгер → Решала|Cashmonger → Fixer",
+  "Спидхантер → Перехватчик|Speedhunter → Interceptor","Король дорог → Воин дорог|Road King → Road Warrior",
+  "Рейнджер → Сталкер|Ranger → Stalker","Навигатор → Штурмовой следопыт|Navigator → Assault Pathfinder"
+];
+
+const bullsBurnoutResults=[
+  "Обнулите Долг. Текущий запас батареи становится равен 1.|Clear Debt and set the current Battery to 1.",
+  "Запас остаётся на 0. В Долг нельзя уходить до конца боя.|The Battery stays at 0. You cannot go into Debt for the rest of the fight.",
+  "Общение и торговля с NPC идут с помехой.|Communication and trade with NPCs have Disadvantage.",
+  "Наёмные кланмены действуют сами до конца боя. Их боевые способности недоступны.|Hired clansmen act independently for the rest of the fight. Their combat abilities are unavailable.",
+  "Если персонаж скрывается, враги проверяют обнаружение с преимуществом.|If you are in stealth, enemies check to detect you with Advantage.",
+  "Ближайший союзник или кланмен теряет 1d5 единиц батареи.|The nearest ally or clansman loses 1d5 Battery.",
+  "Помеха на проверки Рассудка и обнаружения засад до конца сцены.|Disadvantage on Sanity and ambush detection checks for the rest of the scene.",
+  "В следующий ход персонаж не получает бонусы от команд, целеуказания и умений союзников.|Next turn, you gain no bonuses from orders, target designation, or allied abilities.",
+  "+1 Стресс. Следующая стрелковая атака или проверка вождения с помехой.|Gain 1 Stress. The next ranged attack or driving check has Disadvantage.",
+  "У отряда помеха на инициативу в следующем раунде.|The crew has Disadvantage on initiative next round.",
+  "Положительные эффекты союзников не действуют на персонажа 1d5 ходов.|Beneficial effects from allies do not affect you for 1d5 turns.",
+  "В следующий ход персонаж совершает максимально рискованное действие.|On your next turn, take the riskiest available action.",
+  "Персонаж автоматически выходит из скрытности.|You immediately leave stealth.",
+  "Персонаж пропускает следующий ход.|You take no actions on your next turn.",
+  "Проверки скрытности и дипломатии проваливаются. Персонаж получает 1d5 Стресса.|Stealth and diplomacy checks automatically fail. Gain 1d5 Stress.",
+  "Персонаж выбрасывает предмет. Какой именно, решает мастер.|You throw away an item chosen by the Game Master.",
+  "Один наёмный кланмен с низкой лояльностью отказывается воевать до привала.|One hired clansman with low loyalty refuses to fight until camp.",
+  "Персонаж получает 1d5 урона мимо брони и падает ничком.|Take 1d5 damage that ignores armor and fall prone.",
+  "На 1d5 ходов персонаж атакует ближайшую цель, если не пройдёт проверку Рассудка с помехой.|For 1d5 turns, attack the nearest target unless you pass a Sanity check with Disadvantage.",
+  "Персонаж теряет сознание до конца боя или до помощи специалиста. Сделайте бросок паники Mothership 1e.|Fall unconscious until the fight ends or a specialist revives you. Make a Mothership 1e Panic roll."
+];
+
+const bullsBreakdownResults=[
+  "Дополнительных последствий нет.|No additional effect.",
+  "Управление заклинило. Машина едет прежним курсом на полной скорости.|Controls jam. Continue at full speed on the same heading.",
+  "Машину закрутило. Водитель бросает по таблице схода с трассы.|The vehicle spins. The driver rolls on the run-off-road table.",
+  "Манёвры в сторону попадания требуют проверки Подвески.|Maneuvers toward the impact side require a Suspension check.",
+  "Экипаж получает 1d10 урона осколками.|The crew takes 1d10 shrapnel damage.",
+  "Пожар в проекции попадания. Горючий груз может сдетонировать.|The impact area catches fire. Flammable cargo may detonate.",
+  "Машина остановилась. Для запуска нужна проверка Скорости с учётом вождения.|The vehicle stops. Restarting requires a Speed check with the driving skill.",
+  "Машина переворачивается. Бросьте 1d6 по правилам переворотов.|The vehicle flips. Roll 1d6 using the rollover rules.",
+  "Сделайте ещё один 1d10 по таблице узлов противоположной проекции и примените второй критический урон.|Roll another 1d10 for the opposite side and apply a second critical hit.",
+  "Снаряд прошёл насквозь. Дополнительных последствий нет.|The shot passes through with no additional effect."
+];
+
+const bullsLidaResults=[
+  "Постоянно снизьте Мощность на 1.|Permanently reduce Power by 1.",
+  "Постоянно снизьте Подвеску на 1.|Permanently reduce Suspension by 1.",
+  "Ничего не сломалось.|Nothing broke.","Третья передача больше не работает.|Third gear no longer works.",
+  "Манёвры влево и вправо идут с помехой.|Left and right maneuvers have Disadvantage.","Ничего не сломалось.|Nothing broke.",
+  "Весь караван теряет 1d5 единиц социальной батареи.|The entire caravan loses 1d5 Social Battery.",
+  "Из-за печки экипаж получает 1 урон огнём за каждое плечо поездки.|The heater deals 1 fire damage to the crew for each leg of the trip.",
+  "Ничего не сломалось.|Nothing broke.","Машина загорается через 1d5 ходов следующего боя.|The vehicle catches fire after 1d5 turns in the next fight.",
+  "Критический урон во фронтальную проекцию.|Apply front-side critical damage.","Поездка расходует вдвое больше топлива.|Double fuel use for the trip.",
+  "Мотор глохнет через 1d5 ходов следующего боя. Примените критический урон в боковую проекцию.|The engine stops after 1d5 turns in the next fight. Apply side critical damage.",
+  "Замените колесо на привале или езжайте на ободе.|Replace the wheel at camp or drive on the rim.","Мощность снижена вдвое до ремонта.|Halve Power until repaired.",
+  "Случайный пассажир выпадает и получает одну тупую травму с помехой.|A random passenger falls out and takes one blunt wound with Disadvantage.",
+  "Машина поедет после долива 4 литров масла.|Add 4 liters of engine oil before driving.","Работает только задняя передача.|Only reverse gear works."
+];
+
+const bullsRolls={
+  bullsOrigin:{formula:"1d10",page:"5–6",outcomes:bullsOriginResults},
+  bullsBattery:{formula:"2d10+25",page:"4"},
+  bullsBurnout:{formula:"1d10",modifier:"bullsDebt",page:"4–5",outcomes:bullsBurnoutResults},
+  bullsLegs:{formula:"1d3+2",page:"3"},
+  bullsComponent:{formula:"1d10",page:"17",note:"Сверьте число с таблицей узлов поражённой проекции автомобиля.|Use the rolled number on the component table for the side that was hit."},
+  bullsBreakdown:{formula:"1d10",page:"18",outcomes:bullsBreakdownResults},
+  bullsLida:{formula:"1d10",modifier:"bullsLegsTravelled",page:"26",outcomes:bullsLidaResults}
+};
+
+function playsetRollDescription(row) {
+  if(!own(bullsRolls,row.label))return "";
+  const {outcomes,note}=bullsRolls[row.label];
+  const result=Number(row.result);
+  if(outcomes&&Number.isSafeInteger(result)&&result>=1)return bi(outcomes[Math.min(result,outcomes.length)-1]);
+  return note?bi(note):"";
+}
+
+function renderPlaysetRolls() {
+  const area=$("#playset-dice-section");
+  if(!area)return;
+  area.hidden=!activePlayset;
+  area.innerHTML=!activePlayset?"":panel("playsetRolls",`<p>${esc(activePlayset.name)}</p>${activePlayset.id===bullsV6Fingerprint
+    ?`<div class="roll-grid">${Object.keys(bullsRolls).map(key=>button(key,"playsetRoll",key)).join("")}</div>`
+    :`<p class="muted">${t("playsetRollUnsupported")}</p>`}`);
+}
+
+function openPlaysetRoll(key) {
+  if(activePlayset?.id!==bullsV6Fingerprint||!own(bullsRolls,key))return;
+  const {formula,modifier,page}=bullsRolls[key];
+  const character=current;
+  modalForm(t(key),`<p class="muted">${t("bullsFormula")} · ${esc(formula)}${modifier?` + ${t(modifier)}`:""} · ${fillMessage("gmSourcePage",page)}</p>
+    ${modifier?number(modifier,0,0,99999):""}<div id="playset-roll-result" aria-live="polite"></div>`,async(data,form)=>{
+    const offset=modifier?n(data.get(modifier),0,99999):0;
+    const row={...diceExpression(formula+(offset?`+${offset}`:""),"normal"),label:key};
+    await recordRoll(row,character);
+    form.querySelector("#playset-roll-result").innerHTML=resultBox(row);
+    return false;
+  },"","roll");
 }
 
 
@@ -5125,8 +5646,9 @@ function connectCreationName(form,character) {
   });
 }
 
-async function createQuickCharacter() {
+async function createQuickCharacter(playset) {
   const c=draftCharacter(pick(classKeys),pick(coreStats));
+  if(playset)c.playset={...playset};
   c.gender=pick(Object.keys(characterGenders));
   c.honorific=quickHonorifics[c.gender];
   c.age=19+die(41);
@@ -5169,14 +5691,15 @@ function formatCreditField(field) {
 let draft=null;
 let draftBoost;
 let readDraftPortrait;
-function setupCharacter(custom=false) {
+function setupCharacter(custom=false,playset=null) {
   const role=classKeys[0], stat=attributes[0];
-  const options=`<label>${t("role")}<select name="role" id="create-role">${classOptions(role)}</select></label>
+  const options=`<label>${t(playset?"playsetBaseClass":"role")}<select name="role" id="create-role">${classOptions(role)}</select></label>
     <label id="boost-label" hidden>${t("classAdjust")}<select name="boost">${coreStats.map(key=>option(key,key,stat)).join("")}</select></label>`;
-  modalForm(t(custom?"manual":"guided"),`${nameField("")}${options}
+  modalForm(t(custom?"manual":"guided"),`${playset?`<p>${t("playset")} · <strong dir="auto">${esc(playset.name)}</strong></p>`:""}${nameField("")}${options}
     <p class="muted">${t(custom?"manualHelp":"randomHelp")}</p>`,(data,form)=>{
     draftBoost=data.get("boost");
     draft=draftCharacter(data.get("role"),draftBoost,custom);
+    if(playset)draft.playset={...playset};
     readCreationName(draft,form);
     reviewCharacter(draft,custom);
     return false;
@@ -5189,7 +5712,9 @@ function setupCharacter(custom=false) {
 function readManualStats(data) {
   return Object.fromEntries(attributes.map(key=>[key,n(data.get(key),0,999)]));
 }
-function creationIssues(role,data,custom) {
+function creationIssues(character,data,custom) {
+  if(custom&&character.playset)return [];
+  const {role}=character;
   const values=custom?startingStatIssues(role,readManualStats(data)):[];
   const issues=values.length?[fillMessage("startingStatsIssue",values.map(t).join(", "))]:[];
   const health=Number(data.get("maxHealth")), credits=readCredits(data);
@@ -5203,28 +5728,32 @@ function creationIssues(role,data,custom) {
   return issues;
 }
 function reviewCharacter(c,custom,currentStress="") {
+  const manualPlayset=custom&&c.playset;
   const group=(key,content)=>`<fieldset class="creation-section"><legend>${t(key)}</legend>${content}</fieldset>`;
   const scoreFields=keys=>`<div class="grid">${keys.map(key=>custom?number(key,c.stats[key],0,999):input(key,c.stats[key],"number","readonly")).join("")}</div>`;
-  const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
-    ${group("details",`${nameField(c.name||(c.generatedName?bi(c.generatedName):""))}<div class="grid">${characterIdentityFields(c)}${demographicFields(c)}</div>
+  const note=text=>text?`<p class="muted">${text}</p>`:"";
+  const pdf=c.playset?`<div class="actions"><strong dir="auto">${esc(c.playset.name)}</strong>${button("playsetSavePdf","playsetSave",c.playset.id)}</div>`:"";
+  const formBody=`${pdf}${note(manualPlayset?t("playsetManualHelp"):bi(classes[c.role].name)+" · "+bi(classes[c.role].trauma))}
+    ${group("details",`${nameField(c.name||(c.generatedName?bi(c.generatedName):""))}<div class="grid">${manualPlayset?input("playsetClass",c.playset.characterClass,"text",'maxlength="120"'):""}${characterIdentityFields(c)}${demographicFields(c)}</div>
       <label class="portrait-toggle"><input type="checkbox" name="makePortrait" aria-controls="creation-portrait" ${c.appearance?"checked":""}>${t("portraitCreate")}</label>
       <div id="creation-portrait" hidden></div>`)}
-    ${group("status",`<p class="muted">${t("startingHealthRule")} ${fillMessage("startingWoundsRule",classes[c.role].wounds)}</p>
+    ${group("status",`${note(manualPlayset?"":t("startingHealthRule")+" "+fillMessage("startingWoundsRule",classes[c.role].wounds))}
       <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${stressFields(c,currentStress)}</div>`)}
-    ${group("stats",`<p class="muted">${t(custom?"manualHelp":"startingRollHelp")} ${t("startingStatsRule")}</p>${scoreFields(coreStats)}`)}
-    ${group("saves",`<p class="muted">${t("startingSavesRule")}</p>${scoreFields(attributes.slice(4))}`)}
+    ${group("stats",`${note(manualPlayset?"":t(custom?"manualHelp":"startingRollHelp")+" "+t("startingStatsRule"))}${scoreFields(coreStats)}`)}
+    ${group("saves",`${note(manualPlayset?"":t("startingSavesRule"))}${scoreFields(attributes.slice(4))}`)}
     <details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
-    <p class="muted">${t("startingSkills_"+c.role)} ${t("skillsHelp")}</p>${skillChecklist(c,true)}</details>
-    ${group("gear",`<p class="muted">${t("startingCreditsRule")} ${t("startingGearRule")}</p>${creditInput(c.credits)}${startingGearMarkup(c)}`)}
+    ${note((manualPlayset?"":t("startingSkills_"+c.role)+" ")+t("skillsHelp"))}${skillChecklist(c,true)}</details>
+    ${group("gear",`${note(manualPlayset?"":t("startingCreditsRule")+" "+t("startingGearRule"))}${creditInput(c.credits)}${startingGearMarkup(c)}`)}
     <div id="custom-stats-warning" hidden><p><strong>${t("startingOutliers")}</strong></p><ul id="custom-stats-help"></ul>
       <label class="portrait-toggle"><input type="checkbox" name="confirmCustomStats" aria-describedby="custom-stats-help">${t("confirmCustomStats")}</label></div>`;
   modalForm(t("setup"),formBody,async (data,form)=>{
-    if(creationIssues(c.role,data,custom).length&&!data.has("confirmCustomStats")){formError("startingOutliers");return false;}
+    if(creationIssues(c,data,custom).length&&!data.has("confirmCustomStats")){formError("startingOutliers");return false;}
     try {Object.assign(c,readDraftPortrait());}
     catch {formError("portraitError");return false;}
     readCreationName(c,form);
     readDemographics(c,data);
     readCharacterIdentity(c,data);
+    if(manualPlayset)c.playset.characterClass=normalizePlaysetName(data.get("playsetClass"));
     c.skills=data.getAll("startingSkill");
     assignStartingGear(c,c.gear,data);
     if(custom) c.stats=readManualStats(data);
@@ -5243,7 +5772,7 @@ function reviewCharacter(c,custom,currentStress="") {
   const warning=form.querySelector("#custom-stats-warning");
   const confirm=form.elements.confirmCustomStats;
   const refreshIssues=()=>{
-    const data=new FormData(form), issues=creationIssues(c.role,data,custom);
+    const data=new FormData(form), issues=creationIssues(c,data,custom);
     warning.hidden=issues.length===0;
     confirm.required=issues.length>0;
     warning.querySelector("ul").innerHTML=issues.map(issue=>`<li>${esc(issue)}</li>`).join("");
@@ -5273,7 +5802,7 @@ function reviewCharacter(c,custom,currentStress="") {
 }
 async function openNew(record) {
   await persist(record,false);
-  current=record; mainView="profile";tab="sheet";catalogQuery="";crewPage=[null];
+  current=record; mainView="profile";tab="sheet";catalogQuery="";crewPages.clear();
   render({top:true});
 }
 async function persist(record,repaint=true) {
@@ -5304,6 +5833,7 @@ function changeCharacter(change,repaint=true) {
 function editDetails() {
   const c=current;
   modalForm(t("details"),`<div class="grid">${input("name",c.name||nameOf(c),"text","maxlength=120")}
+    ${c.playset?input("playsetClass",c.playset.characterClass,"text",'maxlength="120"'):""}
     ${characterIdentityFields(c)}${input("player",c.player)}${demographicFields(c)}
     <label>${t("status")}<select name="status">${statuses.map(key=>option(key,key,c.status)).join("")}</select></label>
     ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}
@@ -5319,6 +5849,7 @@ function editDetails() {
         record.status=data.get("status");
         readDemographics(record,data);
         readCharacterIdentity(record,data);
+        if(record.playset)record.playset.characterClass=normalizePlaysetName(data.get("playsetClass"));
         if(record.age!==c.age||record.gender!==c.gender)await refreshGeneratedPortrait(record);
         record.maxHealth=n(data.get("maxHealth"),1,999);record.health=Math.min(record.health,record.maxHealth);
         record.maxWounds=n(data.get("maxWounds"),0,999);record.wounds=Math.min(record.wounds,record.maxWounds);
@@ -5337,12 +5868,12 @@ function confirmCharacterDeletion(c) {
       if(current?.id===c.id) {
         current=null;
         if(mainView==="profile") {
-          mainView="crew";crewPage=[null];render({top:true});
+          mainView="crew";crewPages.clear();render({top:true});
           return;
         }
       }
       if(mainView==="crew") {
-        crewPage=[null];
+        crewPages.clear();
         await loadCrew();
       }
     });
@@ -5401,8 +5932,8 @@ function backup(records) {
 function printCharacter() {
   const c=current;
   const line=(key,value)=>value!==""?`<p><b>${t(key)}</b> · ${esc(value)}</p>`:"";
-  $("#print-sheet").innerHTML=`<h1>${esc(nameOf(c))}</h1><p>${bi(classes[c.role].name)} · ${t(c.status)} · Mothership 1e</p>
-  ${line("player",c.player)}${line("honorific",c.honorific)}${line("pronouns",characterPronouns(c))}${line("age",c.age??"")}${line("gender",characterGenderLabel(c))}<h2>${t("stats")} / ${t("saves")}</h2><div class="print-grid">
+  $("#print-sheet").innerHTML=`<h1>${esc(nameOf(c))}</h1><p>${esc(characterClassName(c))} · ${t(c.status)} · Mothership 1e</p>
+  ${line("playset",c.playset?.name??"")}${line("player",c.player)}${line("honorific",c.honorific)}${line("pronouns",characterPronouns(c))}${line("age",c.age??"")}${line("gender",characterGenderLabel(c))}<h2>${t("stats")} / ${t("saves")}</h2><div class="print-grid">
   ${attributes.map(key=>line(key,c.stats[key])).join("")}</div><h2>${t("numbers")}</h2><div class="print-grid">
   ${line("health",c.health+"/"+c.maxHealth)}${line("wounds",c.wounds+"/"+c.maxWounds)}${line("stress",c.stress+" / "+t("minStress")+" "+c.minStress)}
   ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
@@ -5500,7 +6031,7 @@ async function importCharacters(file) {
     records=data.characters.map(normalize);
   } catch {notify("invalidFile");return;}
   await writeRecords(records);
-  crewPage=[null]; render();notify("imported",String(records.length));
+  crewPages.clear(); render();notify("imported",String(records.length));
 }
 
 const crewMenu=$("#crew-menu");
@@ -5573,7 +6104,7 @@ async function handleAction(event) {
   pending=true;
   try {
     switch(action) {
-      case "nav": setMobileMenu(false);mainView=value;if(value==="crew")crewPage=[null];render({top:true});break;
+      case "nav": setMobileMenu(false);mainView=value;if(value==="crew")crewPages.clear();render({top:true});break;
       case "locale": setMobileMenu(false);language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
       case "checkUpdates": await checkUpdates();break;
       case "dismissUpdateNotice": $("#update-notice").hidden=true;break;
@@ -5597,9 +6128,13 @@ async function handleAction(event) {
       case "characterFolder": await changeCharacterFolder(true);break;
       case "clearCharacterFolder": await changeCharacterFolder(false);break;
       case "copyAllCharacters": await copyAllCharacters();break;
-      case "new": setupCharacter();break;
-      case "custom": setupCharacter(true);break;
-      case "quick": await createQuickCharacter();break;
+      case "new": setupCharacter(false,activePlayset);break;
+      case "custom": setupCharacter(true,activePlayset);break;
+      case "quick": await createQuickCharacter(activePlayset);break;
+      case "playsetImport": choosePlaysetFile();break;
+      case "playsetRename": await editPlayset(value);break;
+      case "playsetRemove": await editPlayset(value,true);break;
+      case "playsetSave": await downloadPlayset(value);break;
       case "reroll": {
         const form=modal.querySelector("form");
         if(!form.elements.age.reportValidity()||!form.elements.minStress.reportValidity()||!form.elements.stressCurrent.reportValidity())break;
@@ -5607,8 +6142,9 @@ async function handleAction(event) {
         let portrait;
         try {portrait=readDraftPortrait();}
         catch {formError("portraitError");break;}
-        const gear=draft.gear;
+        const {gear,playset}=draft;
         draft=draftCharacter(el.dataset.role,draftBoost);
+        if(playset)draft.playset=playset;
         readCreationName(draft,form);
         readDemographics(draft,previous);
         readCharacterIdentity(draft,previous);
@@ -5640,8 +6176,16 @@ async function handleAction(event) {
         }
         break;
       }
-      case "prev": if(crewPage.length>1){crewPage.pop();await loadCrew();}break;
-      case "next": if(nextPage){crewPage.push(nextPage);await loadCrew();}break;
+      case "prev": {
+        const group=crewPages.get(value);
+        if(group?.starts.length>1){group.starts.pop();await loadCrew();}
+        break;
+      }
+      case "next": {
+        const group=crewPages.get(value);
+        if(group?.next){group.starts.push(group.next);await loadCrew();}
+        break;
+      }
       case "tab": tab=value;renderProfile();break;
       case "check": rollCheck(value);break;
       case "weaponAttack": {
@@ -5651,6 +6195,8 @@ async function handleAction(event) {
       }
       case "weaponDamage": if(current?.gear.some(item=>item.id===value))damageRoll(value);break;
       case "gmSection": if(appMode==="gm"){gmSection=value;renderGm();}break;
+      case "gmEnemyImport": if(appMode==="gm")await importBestiaryPlayset();break;
+      case "gmEnemyPlaysets": if(appMode==="gm"){modal.close();mainView="playsets";render({top:true});}break;
       case "gmEnemyEdit": if(appMode==="gm")editEnemyTemplate(value);break;
       case "gmEnemyRemove": if(appMode==="gm")removeEnemyTemplate(value);break;
       case "gmChooseEnemy": if(appMode==="gm"&&map)chooseMapEnemy();break;
@@ -5669,6 +6215,7 @@ async function handleAction(event) {
       case "questPatchShare": if(appMode==="gm")await shareQuestPatch(value);break;
       case "questPatchImport": if(mainView==="profile"&&current)importQuestPatch();break;
       case "rollType": routeRoll(value);break;
+      case "playsetRoll": if(mainView==="dice")openPlaysetRoll(value);break;
       case "rollCharacter": await pickRollCharacter();break;
       case "markDead":
         await changeCharacter(c=>{c.status="dead";c.health=0;});
@@ -5786,7 +6333,7 @@ document.addEventListener("click",handleAction);
 document.addEventListener("change",async event=>{
   const el=event.target;
   try {
-    if(el.id==="crew-filter"){statusFilter=el.value;crewPage=[null];await loadCrew();}
+    if(el.id==="crew-filter"){statusFilter=el.value;crewPages.clear();await loadCrew();}
     if(el.id==="map-picker"){const id=el.value;const chosen=await mapIO("maps","get",id);
       if($("#map-picker")?.value===id){map=chosen;selectedToken="";enemyPlacement=null;mapZoom=1;drawMap();}}
     if(el.dataset.skill && current) {
@@ -5800,13 +6347,13 @@ document.addEventListener("input",event=>{
   if(el.name==="credits"||el.hasAttribute("data-inventory-number"))formatCreditField(el);
   if(el.form?.id==="dice-pool-form")$("#dice-pool-preview").textContent=poolFormula(new FormData(el.form));
   if(el.id==="crew-search"){
-    search=el.value;crewPage=[null];listRequest++;
+    search=el.value;crewPages.clear();listRequest++;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadCrew,140);
   }
   if(el.id==="catalog-search"){catalogQuery=el.value;renderCatalog();}
   if(el.id==="token-query"){
     const query=el.value.trim().toLowerCase();
-    readPage(null,query,"").then(({rows})=>{
+    readPage(null,query,"",activePlaysetIds()).then(({rows})=>{
       const select=$("#token-crew");
       if(select&&el.isConnected&&el.value.trim().toLowerCase()===query)
         select.innerHTML=rows.map(c=>option(c.id,nameOf(c))).join("");

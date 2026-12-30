@@ -21,7 +21,7 @@ function readGmList(key) {
   } catch {return [];}
 }
 
-function parseGmTable(id,title,dieKey,source) {
+function parseGmTable(id,title,dieKey,source,playset) {
   if(typeof id!=="string"||typeof title!=="string"||!title.trim()||title.length>80||
      !own(gmDice,dieKey)||typeof source!=="string"||source.length>65000)return null;
   const {sides,start}=gmDice[dieKey];
@@ -41,10 +41,11 @@ function parseGmTable(id,title,dieKey,source) {
     if(row.min!==next)return null;
     next=row.max+1;
   }
-  return next===start+sides?{id,title:title.trim(),die:dieKey,source,entries}:null;
+  return next===start+sides?{id,title:title.trim(),die:dieKey,source,entries,...(playset?{playset}:{})}:null;
 }
 
-let gmCustomTables=readGmList(gmCustomKey).slice(0,40).map(row=>row&&parseGmTable(row.id,row.title,row.die,row.source)).filter(Boolean);
+let gmCustomTables=readGmList(gmCustomKey).slice(0,40).map(row=>row&&parseGmTable(row.id,row.title,row.die,row.source,row.playset)).filter(Boolean);
+const gmTablePlaysetRefs=()=>gmCustomTables.map(table=>normalizePlayset(table.playset)).filter(Boolean);
 let gmHistory=readGmList(gmHistoryKey).slice(0,gmHistoryLimit).filter(group=>Array.isArray(group?.rolls)&&group.rolls.length>0&&
   group.rolls.every(roll=>typeof roll?.title==="string"&&typeof roll?.text==="string"&&own(gmDice,roll.die)&&Number.isInteger(roll.value)));
 
@@ -85,11 +86,12 @@ function addGmRoll(tables) {
   renderGmResults(true);
 }
 
-function gmTableCards(tables,custom=false) {
-  return `<div class="gm-table-grid">${tables.map(table=>`<article class="gm-table-card">
+function gmTableCard(table) {
+  const custom=table.source!==undefined;
+  return `<article class="gm-table-card">
     <h3>${esc(custom?table.title:bi(table.title))}</h3><p class="muted">${esc(gmDieLabel(table.die))}</p>
     <div class="actions">${button("roll","gmRoll",table.id,"primary")}${button("gmViewTable","gmViewTable",table.id)}
-    ${custom?button("edit","gmEditTable",table.id):""}</div></article>`).join("")}</div>`;
+    ${custom?button("edit","gmEditTable",table.id):""}</div></article>`;
 }
 
 function renderGm() {
@@ -100,8 +102,8 @@ function renderGm() {
     <div class="actions">${button("gmScene","gmScene","","primary")}${button("gmTerrain","gmTerrain")}
     ${button("gmCharacter","gmCharacter")}${button("gmAddTable","gmEditTable")}</div></section>
     ${panel("gmResult",'<div id="gm-current" tabindex="-1" aria-live="polite"></div>')}
-    ${panel("gmTables",gmTableCards(gmTables))}
-    ${panel("gmCustomTables",gmCustomTables.length?gmTableCards(gmCustomTables,true):`<p class="muted">${t("gmNoCustom")}</p>`)}
+    ${panel("gmTables",`<div class="gm-table-grid">${gmTables.map(gmTableCard).join("")}</div>`)}
+    ${panel("gmCustomTables",`<div class="playset-groups">${renderPlaysetCollection(gmCustomTables,"gm-table-grid","gmNoCustom",gmTableCard)}</div>`)}
     ${panel("gmHistory",'<div id="gm-history" class="guide"></div>')}
     ${panel("gmSources",`<div class="actions"><a href="https://www.mothershiprpg.ru/generators/navigation.html" target="_blank" rel="noopener noreferrer">${t("wiki")}</a>
       <a href="https://www.tuesdayknightgames.com/products/mothership-wardens-operations-manual" target="_blank" rel="noopener noreferrer">Warden’s Operations Manual (EN)</a>${petWikiLink()}</div>`)}`;
@@ -117,7 +119,7 @@ function viewGmTable(table) {
 }
 
 function saveGmTables(tables) {
-  const stored=tables.map(({id,title,die,source})=>({id,title,die,source}));
+  const stored=tables.map(({id,title,die,source,playset})=>({id,title,die,source,...(playset?{playset}:{})}));
   try {localStorage.setItem(gmCustomKey,JSON.stringify(stored));} catch {formError("storageError");return false;}
   gmCustomTables=tables;
   renderGm();
@@ -125,21 +127,22 @@ function saveGmTables(tables) {
 
 function editGmTable(table) {
   if(!table&&gmCustomTables.length>=40){notify("gmTableLimit");return;}
+  const playset=table?normalizePlayset(table.playset):activePlayset;
   const options=Object.keys(gmDice).map(key=>option(key,gmDieLabel(key),table?.die??"d6")).join("");
   const help=language==="ru"?"Одна строка на исход. Введите диапазон, затем текст. Второй язык необязателен. Заполните все значения кости без пересечений.":
     "Put one outcome on each line. Enter the range, then the text. A second language is optional. Cover each value exactly once.";
-  modalForm(t(table?"gmEditTable":"gmAddTable"),`${input("gmTableName",table?.title??"","text","maxlength=80 required")}
+  modalForm(t(table?"gmEditTable":"gmAddTable"),`${playset?`<p>${t("playset")} · <strong dir="auto">${esc(playset.name)}</strong></p>`:""}${input("gmTableName",table?.title??"","text","maxlength=80 required")}
     <label>${t("gmTableDie")}<select name="gmTableDie">${options}</select></label>
     <p class="muted">${esc(help)} <code>1–3 | Сбой связи | Comms failure</code></p>
     <label>${t("gmTableRows")}<textarea name="gmTableRows" maxlength="65000" required>${esc(table?.source??"")}</textarea></label>`,data=>{
-    const next=parseGmTable(table?.id??uuid(),data.get("gmTableName"),data.get("gmTableDie"),data.get("gmTableRows"));
+    const next=parseGmTable(table?.id??uuid(),data.get("gmTableName"),data.get("gmTableDie"),data.get("gmTableRows"),playset);
     if(!next){formError("gmTableInvalid");return false;}
     return saveGmTables(table?gmCustomTables.map(item=>item.id===table.id?next:item):[...gmCustomTables,next]);
   },table?button("remove","gmRemoveTable",table.id,"danger"):"");
 }
 
 function handleGmAction(action,id) {
-  const custom=gmCustomTables.find(table=>table.id===id);
+  const custom=gmCustomTables.find(table=>table.id===id&&matchesActivePlayset(normalizePlayset(table.playset)));
   const table=custom??gmTables.find(value=>value.id===id);
   switch(action) {
     case "gmRoll": if(table)addGmRoll([table]);break;

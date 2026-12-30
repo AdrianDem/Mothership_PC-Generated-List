@@ -4,6 +4,7 @@ Object.assign(words,{
   gmLootSubstances:"Вещества|Substances",gmLootJunk:"Хлам и расходники|Junk and supplies",
   gmLootCategory:"Категория|Category",gmLootRoll:"Бросить на лут|Roll for loot",
   gmLootRows:"Варианты и веса|Outcomes and weights",gmLootInvalid:"Укажите название и хотя бы один вариант с положительным весом.|Enter a name and at least one outcome with a positive weight.",
+  gmLootEmpty:"В этой группе нет таблиц лута.|No loot tables in this group.",
   gmPickCatalogItem:"Предмет из справочника|Catalog item",gmAddCatalogItem:"Добавить строку|Add row",gmLootWeight:"Вес|Weight",
   gmMoneyRoll:"Бросить на деньги|Roll for credits",gmMoneyContext:"За что или откуда (необязательно)|Charge or source (optional)",
   gmRangeError:"Минимум должен быть меньше максимума или равен ему.|The minimum must be less than or equal to the maximum.",
@@ -23,6 +24,7 @@ const defaultLoot=[
 ];
 let customLoot=readGmList(gmLootKey);
 let lootResult=null;
+const lootPlaysetRefs=()=>customLoot.map(table=>normalizePlayset(table.playset)).filter(Boolean);
 
 const diseaseOutcomes={
   gmScratch:"45 |\n30 | Ржавый зуд | Rust itch\n15 | Пепельная сыпь | Ash rash\n10 | Споровая лихорадка | Spore fever",
@@ -37,12 +39,19 @@ function allLootTables() {
 }
 
 function showGmLoot() {
+  const groups=renderPlaysetCollection(allLootTables(),"grid gm-template-grid","gmLootEmpty",table=>`<article class="panel">
+    <h3>${esc(bi(table.title))}</h3><p class="muted">${t(gmLootCategories[table.category])}</p>
+    <div class="actions">${button("gmLootRoll","gmLootRoll",table.id,"primary")}${button("edit","gmLootEdit",table.id)}</div></article>`);
   main.innerHTML=gmSections()+`<section class="panel"><h1>${t("gmLoot")}</h1>
     <div class="actions">${button("gmLootNew","gmLootEdit","","primary")}${button("gmMoneyRoll","gmMoney")}${button("gmDiseaseRoll","gmDisease")}</div>
-    <p id="gm-loot-result" role="status">${lootResult?`<strong>${esc(bi(lootResult.title))}</strong> · ${esc(lootResult.item||t("gmNothing"))}`:""}</p>
-    <div class="grid gm-template-grid">${allLootTables().map(table=>`<article class="panel">
-    <h3>${esc(bi(table.title))}</h3><p class="muted">${t(gmLootCategories[table.category])}</p>
-    <div class="actions">${button("gmLootRoll","gmLootRoll",table.id,"primary")}${button("edit","gmLootEdit",table.id)}</div></article>`).join("")}</div></section>`;
+    <p id="gm-loot-result" role="status"></p><div id="loot-groups" class="playset-groups">${groups}</div></section>`;
+  renderLootResult();
+}
+
+function renderLootResult() {
+  const output=$("#gm-loot-result");
+  const visible=lootResult&&(!lootResult.playsetId||lootResult.playsetId===activePlayset?.id);
+  if(output)output.textContent=visible?`${bi(lootResult.title)} · ${lootResult.item||t("gmNothing")}`:"";
 }
 
 function gmCatalogWeightField(target,kind="") {
@@ -77,13 +86,15 @@ function saveLootTables(tables) {
 
 function editLootTable(id) {
   const table=allLootTables().find(item=>item.id===id);
+  const playset=table?normalizePlayset(table.playset):activePlayset;
   const preset=table&&defaultLoot.some(item=>item.id===id)&&!customLoot.some(item=>item.id===id);
-  modalForm(t(table?"gmLootEdit":"gmLootNew"),input("name",table?bi(table.title):"","text","required maxlength=100")+
+  modalForm(t(table?"gmLootEdit":"gmLootNew"),(playset?`<p>${t("playset")} · <strong dir="auto">${esc(playset.name)}</strong></p>`:"")+
+    input("name",table?bi(table.title):"","text","required maxlength=100")+
     `<label>${t("gmLootCategory")}<select name="category">${Object.entries(gmLootCategories).map(([key,label])=>option(key,label,table?.category??"junk")).join("")}</select></label>
     <p class="muted">${t("gmWeightHelp")}</p><label>${t("gmLootRows")}<textarea name="gmLootRows" rows="7" maxlength="16000" required>${esc(table?.rows??"")}</textarea></label>`+gmCatalogWeightField("gmLootRows"),data=>{
       const name=String(data.get("name")).trim(), rows=String(data.get("gmLootRows"));
       if(!name||!parseGmWeights(rows)?.length){formError("gmLootInvalid");return false;}
-      const edited={id:table?.id??uuid(),title:preset&&name===bi(table.title)?table.title:name,category:data.get("category"),rows};
+      const edited={id:table?.id??uuid(),title:table&&name===bi(table.title)?table.title:name,category:data.get("category"),rows,...(playset?{playset}:{})};
       return saveLootTables([...customLoot.filter(item=>item.id!==edited.id),edited]);
     },table&&!preset?button(defaultLoot.some(item=>item.id===id)?"gmLootReset":"remove","gmLootRemove",id,"danger"):"");
 }
@@ -98,9 +109,8 @@ function removeLootTable(id) {
 function rollGmLoot(id) {
   const table=allLootTables().find(item=>item.id===id);
   if(!table)return;
-  lootResult={title:table.title,item:pickGmWeighted(parseGmWeights(table.rows)??[])};
-  const output=$("#gm-loot-result");
-  if(output)output.textContent=`${bi(lootResult.title)} · ${lootResult.item||t("gmNothing")}`;
+  lootResult={title:table.title,item:pickGmWeighted(parseGmWeights(table.rows)??[]),playsetId:normalizePlayset(table.playset)?.id??""};
+  renderLootResult();
 }
 
 function gmMoneyDialog() {

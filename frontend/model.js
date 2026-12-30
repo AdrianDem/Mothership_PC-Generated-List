@@ -31,6 +31,7 @@ const uuid = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(ne
 const newItem = (key="",qty=1) => ({id:uuid(),key,name:"",desc:"",qty,ammo:items[key]?.[4]||0,price:items[key]?.[2]??0});
 const itemName = item => item.name || (own(items,item.key) ? bi(items[item.key][0]) : t("unnamed"));
 const nameOf = c => c.name || (c.generatedName ? bi(c.generatedName) : t("unnamed"));
+const characterClassName=c=>c.playset?.characterClass||bi(classes[c.role].name);
 const givenNames={
   female:["Ада|Ada","Ника|Nika","Мина|Mina","Инес|Ines","Кира|Kira","Лина|Lina","Дара|Dara","Мира|Mira",
     "Лус|Luz","Эрика|Erika","Анна|Anna","Мэй|Mei","Амина|Amina","Селин|Celine","Рина|Rina","Фара|Farah","Элла|Ella","Юна|Yuna"],
@@ -119,6 +120,8 @@ function normalize(v) {
   if (!v || typeof v !== "object" || !own(classes,v.role) || !v.stats || typeof v.stats !== "object") throw Error("record");
   const c = {id:uuid(),updated:Date.now(),role:v.role,status:statuses.includes(v.status)?v.status:"active"};
   if(v.controller==="gm")c.controller="gm";
+  const playset=normalizePlayset(v.playset);
+  if(playset)c.playset=playset;
   for (const key of ["name","player","pronouns","honorific","generatedName","trinket","patch","trinketPair","patchPair"]) c[key]=str(v[key],240);
   for (const key of ["notes","conditions","training"]) c[key]=str(v[key]);
   c.age=normalizeAge(v.age);
@@ -186,10 +189,11 @@ async function writeRecords(records, deletedId) {
     if (deletedId) { full.delete(deletedId); listing.delete(deletedId); }
     for (const record of records) {
       full.put(record);
-      const {id,updated,role,status,name,generatedName,score,controller}=record;
-      listing.put({id,updated,role,status,name,generatedName,score,controller});
+      const {id,updated,role,status,name,generatedName,score,controller,playset}=record;
+      listing.put({id,updated,role,status,name,generatedName,score,controller,playset});
     }
   });
+  if(deletedId||records.some(record=>record.playset))crewPlaysetRefs=null;
   await mirrorCharacterChanges(records,deletedId);
 }
 
@@ -200,7 +204,7 @@ function characterBackup(records) {
 const pageSize=24;
 const visibleCrewMember=character=>character.controller!=="gm"||appMode==="gm";
 const normalizeCrewQuery=value=>value.normalize("NFKC").toLowerCase().replace(/ё/g,"е").trim().replace(/\s+/gu," ");
-async function readPage(start, search, status) {
+async function readPage(start, search, status, playsetIds) {
   const terms=normalizeCrewQuery(search).split(" ").filter(Boolean);
   const base=await db;
   return new Promise((resolve,reject)=>{
@@ -212,14 +216,31 @@ async function readPage(start, search, status) {
       const cursor=req.result;
       if (!cursor) { resolve({rows,next:null}); return; }
       const c=cursor.value;
-      const haystack=terms.length?normalizeCrewQuery(`${c.name} ${c.generatedName} ${classes[c.role].name}`):"";
-      if (visibleCrewMember(c)&&(!status||status===c.status)&&terms.every(term=>haystack.includes(term))) {
+      if((playsetIds&&!playsetIds.includes(c.playset?.id??""))||!visibleCrewMember(c)||(status&&status!==c.status)){
+        cursor.continue();
+        return;
+      }
+      const haystack=terms.length?normalizeCrewQuery(`${c.name} ${c.generatedName} ${classes[c.role].name} ${c.playset?.name??""} ${c.playset?.characterClass??""}`):"";
+      if (terms.every(term=>haystack.includes(term))) {
         if (rows.length===pageSize) { resolve({rows,next:[rows.at(-1).updated,rows.at(-1).id]}); return; }
         rows.push(c);
       }
       cursor.continue();
     };
   });
+}
+
+let crewPlaysetRefs;
+function readCrewPlaysetRefs() {
+  crewPlaysetRefs??=readAllRecords("listing").then(rows=>{
+    const sources=new Map();
+    for(const row of rows){
+      const playset=normalizePlayset(row.playset);
+      if(playset)sources.set(playset.id,playset);
+    }
+    return [...sources.values()];
+  }).catch(error=>{crewPlaysetRefs=null;throw error;});
+  return crewPlaysetRefs;
 }
 
 async function readAllRecords(store) {

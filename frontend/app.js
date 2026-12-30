@@ -110,8 +110,9 @@ function connectCreationName(form,character) {
   });
 }
 
-async function createQuickCharacter() {
+async function createQuickCharacter(playset) {
   const c=draftCharacter(pick(classKeys),pick(coreStats));
+  if(playset)c.playset={...playset};
   c.gender=pick(Object.keys(characterGenders));
   c.honorific=quickHonorifics[c.gender];
   c.age=19+die(41);
@@ -154,14 +155,15 @@ function formatCreditField(field) {
 let draft=null;
 let draftBoost;
 let readDraftPortrait;
-function setupCharacter(custom=false) {
+function setupCharacter(custom=false,playset=null) {
   const role=classKeys[0], stat=attributes[0];
-  const options=`<label>${t("role")}<select name="role" id="create-role">${classOptions(role)}</select></label>
+  const options=`<label>${t(playset?"playsetBaseClass":"role")}<select name="role" id="create-role">${classOptions(role)}</select></label>
     <label id="boost-label" hidden>${t("classAdjust")}<select name="boost">${coreStats.map(key=>option(key,key,stat)).join("")}</select></label>`;
-  modalForm(t(custom?"manual":"guided"),`${nameField("")}${options}
+  modalForm(t(custom?"manual":"guided"),`${playset?`<p>${t("playset")} · <strong dir="auto">${esc(playset.name)}</strong></p>`:""}${nameField("")}${options}
     <p class="muted">${t(custom?"manualHelp":"randomHelp")}</p>`,(data,form)=>{
     draftBoost=data.get("boost");
     draft=draftCharacter(data.get("role"),draftBoost,custom);
+    if(playset)draft.playset={...playset};
     readCreationName(draft,form);
     reviewCharacter(draft,custom);
     return false;
@@ -174,7 +176,9 @@ function setupCharacter(custom=false) {
 function readManualStats(data) {
   return Object.fromEntries(attributes.map(key=>[key,n(data.get(key),0,999)]));
 }
-function creationIssues(role,data,custom) {
+function creationIssues(character,data,custom) {
+  if(custom&&character.playset)return [];
+  const {role}=character;
   const values=custom?startingStatIssues(role,readManualStats(data)):[];
   const issues=values.length?[fillMessage("startingStatsIssue",values.map(t).join(", "))]:[];
   const health=Number(data.get("maxHealth")), credits=readCredits(data);
@@ -188,28 +192,32 @@ function creationIssues(role,data,custom) {
   return issues;
 }
 function reviewCharacter(c,custom,currentStress="") {
+  const manualPlayset=custom&&c.playset;
   const group=(key,content)=>`<fieldset class="creation-section"><legend>${t(key)}</legend>${content}</fieldset>`;
   const scoreFields=keys=>`<div class="grid">${keys.map(key=>custom?number(key,c.stats[key],0,999):input(key,c.stats[key],"number","readonly")).join("")}</div>`;
-  const formBody=`<p class="muted">${bi(classes[c.role].name)} · ${bi(classes[c.role].trauma)}</p>
-    ${group("details",`${nameField(c.name||(c.generatedName?bi(c.generatedName):""))}<div class="grid">${characterIdentityFields(c)}${demographicFields(c)}</div>
+  const note=text=>text?`<p class="muted">${text}</p>`:"";
+  const pdf=c.playset?`<div class="actions"><strong dir="auto">${esc(c.playset.name)}</strong>${button("playsetSavePdf","playsetSave",c.playset.id)}</div>`:"";
+  const formBody=`${pdf}${note(manualPlayset?t("playsetManualHelp"):bi(classes[c.role].name)+" · "+bi(classes[c.role].trauma))}
+    ${group("details",`${nameField(c.name||(c.generatedName?bi(c.generatedName):""))}<div class="grid">${manualPlayset?input("playsetClass",c.playset.characterClass,"text",'maxlength="120"'):""}${characterIdentityFields(c)}${demographicFields(c)}</div>
       <label class="portrait-toggle"><input type="checkbox" name="makePortrait" aria-controls="creation-portrait" ${c.appearance?"checked":""}>${t("portraitCreate")}</label>
       <div id="creation-portrait" hidden></div>`)}
-    ${group("status",`<p class="muted">${t("startingHealthRule")} ${fillMessage("startingWoundsRule",classes[c.role].wounds)}</p>
+    ${group("status",`${note(manualPlayset?"":t("startingHealthRule")+" "+fillMessage("startingWoundsRule",classes[c.role].wounds))}
       <div class="grid">${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}${stressFields(c,currentStress)}</div>`)}
-    ${group("stats",`<p class="muted">${t(custom?"manualHelp":"startingRollHelp")} ${t("startingStatsRule")}</p>${scoreFields(coreStats)}`)}
-    ${group("saves",`<p class="muted">${t("startingSavesRule")}</p>${scoreFields(attributes.slice(4))}`)}
+    ${group("stats",`${note(manualPlayset?"":t(custom?"manualHelp":"startingRollHelp")+" "+t("startingStatsRule"))}${scoreFields(coreStats)}`)}
+    ${group("saves",`${note(manualPlayset?"":t("startingSavesRule"))}${scoreFields(attributes.slice(4))}`)}
     <details class="starting-skills"><summary><strong>${t("skillsDefault")}</strong> <span class="muted" data-skill-count>${c.skills.length}</span></summary>
-    <p class="muted">${t("startingSkills_"+c.role)} ${t("skillsHelp")}</p>${skillChecklist(c,true)}</details>
-    ${group("gear",`<p class="muted">${t("startingCreditsRule")} ${t("startingGearRule")}</p>${creditInput(c.credits)}${startingGearMarkup(c)}`)}
+    ${note((manualPlayset?"":t("startingSkills_"+c.role)+" ")+t("skillsHelp"))}${skillChecklist(c,true)}</details>
+    ${group("gear",`${note(manualPlayset?"":t("startingCreditsRule")+" "+t("startingGearRule"))}${creditInput(c.credits)}${startingGearMarkup(c)}`)}
     <div id="custom-stats-warning" hidden><p><strong>${t("startingOutliers")}</strong></p><ul id="custom-stats-help"></ul>
       <label class="portrait-toggle"><input type="checkbox" name="confirmCustomStats" aria-describedby="custom-stats-help">${t("confirmCustomStats")}</label></div>`;
   modalForm(t("setup"),formBody,async (data,form)=>{
-    if(creationIssues(c.role,data,custom).length&&!data.has("confirmCustomStats")){formError("startingOutliers");return false;}
+    if(creationIssues(c,data,custom).length&&!data.has("confirmCustomStats")){formError("startingOutliers");return false;}
     try {Object.assign(c,readDraftPortrait());}
     catch {formError("portraitError");return false;}
     readCreationName(c,form);
     readDemographics(c,data);
     readCharacterIdentity(c,data);
+    if(manualPlayset)c.playset.characterClass=normalizePlaysetName(data.get("playsetClass"));
     c.skills=data.getAll("startingSkill");
     assignStartingGear(c,c.gear,data);
     if(custom) c.stats=readManualStats(data);
@@ -228,7 +236,7 @@ function reviewCharacter(c,custom,currentStress="") {
   const warning=form.querySelector("#custom-stats-warning");
   const confirm=form.elements.confirmCustomStats;
   const refreshIssues=()=>{
-    const data=new FormData(form), issues=creationIssues(c.role,data,custom);
+    const data=new FormData(form), issues=creationIssues(c,data,custom);
     warning.hidden=issues.length===0;
     confirm.required=issues.length>0;
     warning.querySelector("ul").innerHTML=issues.map(issue=>`<li>${esc(issue)}</li>`).join("");
@@ -258,7 +266,7 @@ function reviewCharacter(c,custom,currentStress="") {
 }
 async function openNew(record) {
   await persist(record,false);
-  current=record; mainView="profile";tab="sheet";catalogQuery="";crewPage=[null];
+  current=record; mainView="profile";tab="sheet";catalogQuery="";crewPages.clear();
   render({top:true});
 }
 async function persist(record,repaint=true) {
@@ -289,6 +297,7 @@ function changeCharacter(change,repaint=true) {
 function editDetails() {
   const c=current;
   modalForm(t("details"),`<div class="grid">${input("name",c.name||nameOf(c),"text","maxlength=120")}
+    ${c.playset?input("playsetClass",c.playset.characterClass,"text",'maxlength="120"'):""}
     ${characterIdentityFields(c)}${input("player",c.player)}${demographicFields(c)}
     <label>${t("status")}<select name="status">${statuses.map(key=>option(key,key,c.status)).join("")}</select></label>
     ${number("maxHealth",c.maxHealth,1,999)}${number("maxWounds",c.maxWounds,0,999)}
@@ -304,6 +313,7 @@ function editDetails() {
         record.status=data.get("status");
         readDemographics(record,data);
         readCharacterIdentity(record,data);
+        if(record.playset)record.playset.characterClass=normalizePlaysetName(data.get("playsetClass"));
         if(record.age!==c.age||record.gender!==c.gender)await refreshGeneratedPortrait(record);
         record.maxHealth=n(data.get("maxHealth"),1,999);record.health=Math.min(record.health,record.maxHealth);
         record.maxWounds=n(data.get("maxWounds"),0,999);record.wounds=Math.min(record.wounds,record.maxWounds);
@@ -322,12 +332,12 @@ function confirmCharacterDeletion(c) {
       if(current?.id===c.id) {
         current=null;
         if(mainView==="profile") {
-          mainView="crew";crewPage=[null];render({top:true});
+          mainView="crew";crewPages.clear();render({top:true});
           return;
         }
       }
       if(mainView==="crew") {
-        crewPage=[null];
+        crewPages.clear();
         await loadCrew();
       }
     });
@@ -386,8 +396,8 @@ function backup(records) {
 function printCharacter() {
   const c=current;
   const line=(key,value)=>value!==""?`<p><b>${t(key)}</b> · ${esc(value)}</p>`:"";
-  $("#print-sheet").innerHTML=`<h1>${esc(nameOf(c))}</h1><p>${bi(classes[c.role].name)} · ${t(c.status)} · Mothership 1e</p>
-  ${line("player",c.player)}${line("honorific",c.honorific)}${line("pronouns",characterPronouns(c))}${line("age",c.age??"")}${line("gender",characterGenderLabel(c))}<h2>${t("stats")} / ${t("saves")}</h2><div class="print-grid">
+  $("#print-sheet").innerHTML=`<h1>${esc(nameOf(c))}</h1><p>${esc(characterClassName(c))} · ${t(c.status)} · Mothership 1e</p>
+  ${line("playset",c.playset?.name??"")}${line("player",c.player)}${line("honorific",c.honorific)}${line("pronouns",characterPronouns(c))}${line("age",c.age??"")}${line("gender",characterGenderLabel(c))}<h2>${t("stats")} / ${t("saves")}</h2><div class="print-grid">
   ${attributes.map(key=>line(key,c.stats[key])).join("")}</div><h2>${t("numbers")}</h2><div class="print-grid">
   ${line("health",c.health+"/"+c.maxHealth)}${line("wounds",c.wounds+"/"+c.maxWounds)}${line("stress",c.stress+" / "+t("minStress")+" "+c.minStress)}
   ${line("armor",c.armor)}${line("credits",formatCredits(c.credits))}${line("score",c.score)}</div><h2>${t("trauma")}</h2><p>${bi(classes[c.role].trauma)}</p>
@@ -485,7 +495,7 @@ async function importCharacters(file) {
     records=data.characters.map(normalize);
   } catch {notify("invalidFile");return;}
   await writeRecords(records);
-  crewPage=[null]; render();notify("imported",String(records.length));
+  crewPages.clear(); render();notify("imported",String(records.length));
 }
 
 const crewMenu=$("#crew-menu");
@@ -558,7 +568,7 @@ async function handleAction(event) {
   pending=true;
   try {
     switch(action) {
-      case "nav": setMobileMenu(false);mainView=value;if(value==="crew")crewPage=[null];render({top:true});break;
+      case "nav": setMobileMenu(false);mainView=value;if(value==="crew")crewPages.clear();render({top:true});break;
       case "locale": setMobileMenu(false);language=value;try{localStorage.setItem("flight-ledger-lang",language);}catch{}render();break;
       case "checkUpdates": await checkUpdates();break;
       case "dismissUpdateNotice": $("#update-notice").hidden=true;break;
@@ -582,9 +592,13 @@ async function handleAction(event) {
       case "characterFolder": await changeCharacterFolder(true);break;
       case "clearCharacterFolder": await changeCharacterFolder(false);break;
       case "copyAllCharacters": await copyAllCharacters();break;
-      case "new": setupCharacter();break;
-      case "custom": setupCharacter(true);break;
-      case "quick": await createQuickCharacter();break;
+      case "new": setupCharacter(false,activePlayset);break;
+      case "custom": setupCharacter(true,activePlayset);break;
+      case "quick": await createQuickCharacter(activePlayset);break;
+      case "playsetImport": choosePlaysetFile();break;
+      case "playsetRename": await editPlayset(value);break;
+      case "playsetRemove": await editPlayset(value,true);break;
+      case "playsetSave": await downloadPlayset(value);break;
       case "reroll": {
         const form=modal.querySelector("form");
         if(!form.elements.age.reportValidity()||!form.elements.minStress.reportValidity()||!form.elements.stressCurrent.reportValidity())break;
@@ -592,8 +606,9 @@ async function handleAction(event) {
         let portrait;
         try {portrait=readDraftPortrait();}
         catch {formError("portraitError");break;}
-        const gear=draft.gear;
+        const {gear,playset}=draft;
         draft=draftCharacter(el.dataset.role,draftBoost);
+        if(playset)draft.playset=playset;
         readCreationName(draft,form);
         readDemographics(draft,previous);
         readCharacterIdentity(draft,previous);
@@ -625,8 +640,16 @@ async function handleAction(event) {
         }
         break;
       }
-      case "prev": if(crewPage.length>1){crewPage.pop();await loadCrew();}break;
-      case "next": if(nextPage){crewPage.push(nextPage);await loadCrew();}break;
+      case "prev": {
+        const group=crewPages.get(value);
+        if(group?.starts.length>1){group.starts.pop();await loadCrew();}
+        break;
+      }
+      case "next": {
+        const group=crewPages.get(value);
+        if(group?.next){group.starts.push(group.next);await loadCrew();}
+        break;
+      }
       case "tab": tab=value;renderProfile();break;
       case "check": rollCheck(value);break;
       case "weaponAttack": {
@@ -636,6 +659,8 @@ async function handleAction(event) {
       }
       case "weaponDamage": if(current?.gear.some(item=>item.id===value))damageRoll(value);break;
       case "gmSection": if(appMode==="gm"){gmSection=value;renderGm();}break;
+      case "gmEnemyImport": if(appMode==="gm")await importBestiaryPlayset();break;
+      case "gmEnemyPlaysets": if(appMode==="gm"){modal.close();mainView="playsets";render({top:true});}break;
       case "gmEnemyEdit": if(appMode==="gm")editEnemyTemplate(value);break;
       case "gmEnemyRemove": if(appMode==="gm")removeEnemyTemplate(value);break;
       case "gmChooseEnemy": if(appMode==="gm"&&map)chooseMapEnemy();break;
@@ -654,6 +679,7 @@ async function handleAction(event) {
       case "questPatchShare": if(appMode==="gm")await shareQuestPatch(value);break;
       case "questPatchImport": if(mainView==="profile"&&current)importQuestPatch();break;
       case "rollType": routeRoll(value);break;
+      case "playsetRoll": if(mainView==="dice")openPlaysetRoll(value);break;
       case "rollCharacter": await pickRollCharacter();break;
       case "markDead":
         await changeCharacter(c=>{c.status="dead";c.health=0;});
@@ -771,7 +797,7 @@ document.addEventListener("click",handleAction);
 document.addEventListener("change",async event=>{
   const el=event.target;
   try {
-    if(el.id==="crew-filter"){statusFilter=el.value;crewPage=[null];await loadCrew();}
+    if(el.id==="crew-filter"){statusFilter=el.value;crewPages.clear();await loadCrew();}
     if(el.id==="map-picker"){const id=el.value;const chosen=await mapIO("maps","get",id);
       if($("#map-picker")?.value===id){map=chosen;selectedToken="";enemyPlacement=null;mapZoom=1;drawMap();}}
     if(el.dataset.skill && current) {
@@ -785,13 +811,13 @@ document.addEventListener("input",event=>{
   if(el.name==="credits"||el.hasAttribute("data-inventory-number"))formatCreditField(el);
   if(el.form?.id==="dice-pool-form")$("#dice-pool-preview").textContent=poolFormula(new FormData(el.form));
   if(el.id==="crew-search"){
-    search=el.value;crewPage=[null];listRequest++;
+    search=el.value;crewPages.clear();listRequest++;
     clearTimeout(searchTimer);searchTimer=setTimeout(loadCrew,140);
   }
   if(el.id==="catalog-search"){catalogQuery=el.value;renderCatalog();}
   if(el.id==="token-query"){
     const query=el.value.trim().toLowerCase();
-    readPage(null,query,"").then(({rows})=>{
+    readPage(null,query,"",activePlaysetIds()).then(({rows})=>{
       const select=$("#token-crew");
       if(select&&el.isConnected&&el.value.trim().toLowerCase()===query)
         select.innerHTML=rows.map(c=>option(c.id,nameOf(c))).join("");

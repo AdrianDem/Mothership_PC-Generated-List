@@ -1,5 +1,6 @@
 Object.assign(words,{
   maps:"Карты|Maps", mapNew:"Новая карта|New map", mapBlank:"Карта локации|Location map", mapName:"Название карты|Map name", mapGrid:"Клетки|Grid",
+  mapType:"Тип карты|Map type",mapEmptyGrid:"Пустая сетка|Blank grid",
   mapRows:"Ряды|Rows", mapCols:"Столбцы|Columns", mapBackground:"Загрузить план|Upload map image", mapClear:"Убрать фон|Remove background",
   mapToken:"Добавить жетон|Add token", mapCrew:"Жетон персонажа|Character token", mapMarker:"Свободный жетон|Custom token",
   mapSelect:"Выберите жетон, затем клетку. Можно также перетаскивать жетоны или двигать их стрелками.|Select a token, then a cell. You can also drag tokens or move them with the arrow keys.",
@@ -181,14 +182,16 @@ async function updateMap(board, refresh=false) {
   if(refresh&&map===board)await refreshMaps();
 }
 function mapSettings(existing) {
-  modalForm(t(existing?"mapResize":"mapNew"),`${input("mapName",existing?map.name:t("mapBlank"),"text","required maxlength=100")}
+  const types=existing?"":`<label>${t("mapType")}<select name="mapType">${option("","mapEmptyGrid")}${Object.entries(landscapeTypes).map(([id,label])=>option(id,label)).join("")}</select></label>`;
+  modalForm(t(existing?"mapResize":"mapNew"),`${types}${input("mapName",existing?map.name:"","text",`maxlength="100" ${existing?"required":""} placeholder="${esc(t("mapBlank"))}"`)}
     <div class="grid">${number("mapCols",existing?map.cols:16,4,80)}${number("mapRows",existing?map.rows:12,4,80)}</div>`,
   async data=>{
     const board=existing?structuredClone(map):{id:uuid(),image:"",tokens:[]};
-    board.name=String(data.get("mapName")).trim()||t("mapBlank");
+    const type=data.get("mapType"), generated=!existing&&own(landscapeTypes,type);
+    board.name=String(data.get("mapName")).trim()||t(generated?landscapeTypes[type]:"mapBlank");
     const oldCols=board.cols;
     board.cols=n(data.get("mapCols"),4,80); board.rows=n(data.get("mapRows"),4,80);
-    board.tiles=Object.fromEntries(Object.entries(board.tiles||{}).flatMap(([cell,type])=>{
+    board.tiles=generated?generateLandscapeTiles(type,board.cols,board.rows):Object.fromEntries(Object.entries(board.tiles||{}).flatMap(([cell,type])=>{
       const x=Number(cell)%oldCols,y=Math.floor(Number(cell)/oldCols);
       return x<board.cols&&y<board.rows?[[x+y*board.cols,type]]:[];
     }));
@@ -202,12 +205,12 @@ function mapSettings(existing) {
 }
 async function mapToken(crew=false) {
   if(crew) {
-    const {rows}=await readPage(null,"","");
+    const {rows}=await readPage(null,"","",activePlaysetIds());
     modalForm(t("mapCrew"),`<label>${t("search")}<input type="search" id="token-query"></label><label>${t("crew")}
       <select name="character" id="token-crew" required>${rows.map(c=>option(c.id,nameOf(c))).join("")}</select></label>`,
       async data=>{
         const c=await readRecord("crew",data.get("character"));
-        if(c) await addMapToken(nameOf(c),c.portrait,colors[0]);
+        if(c&&visibleCrewMember(c)&&matchesActivePlayset(c.playset))await addMapToken(nameOf(c),c.portrait,colors[0]);
       });
     return;
   }

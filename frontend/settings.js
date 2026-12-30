@@ -31,9 +31,10 @@ function modeButtons() {
 }
 
 function renderHome() {
-  main.innerHTML=`<section class="hero orbit"><h1>${t("home")}</h1>
+  main.innerHTML=`<section class="hero orbit"><div class="playset-view-head"><h1>${t("home")}</h1>${homePlaysetPicker()}</div>
     <div><h2>${t("appMode")}</h2><div class="actions home-modes">${modeButtons()}</div></div>
     <div class="actions">${appMode==="gm"?button("homeGm","nav","gm","primary"):button("homeCrew","nav","crew","primary")}${button("tutorial","tutorial")}</div></section>`;
+  loadHomePlaysets();
 }
 
 const folderSupported=typeof window.__TAURI__?.core?.invoke==="function";

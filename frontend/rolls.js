@@ -87,7 +87,7 @@ function damageValue(formula,strength,mode,modifier=0) {
   return {...roll,detail,result:String(Math.max(0,Number(roll.result)+modifier))};
 }
 function rollDescription(row) {
-  return row.label==="deathRoll"?deathDescription(row):woundDescription(row);
+  return row.label==="deathRoll"?deathDescription(row):woundDescription(row)||playsetRollDescription(row);
 }
 function rollMenu() {
   const types=["statRoll","saveRoll","damageRoll","woundRoll","panic","otherRoll"];
@@ -235,7 +235,8 @@ function routeRoll(type) {
 }
 
 async function pickRollCharacter() {
-  const initial=await readPage(null,"","");
+  const playsetIds=activePlaysetIds();
+  const initial=await readPage(null,"","",playsetIds);
   modalForm(t("chooseRollCharacter"),`<label>${t("search")}<input type="search" id="roll-crew-query" autocomplete="off"></label>
     <label>${t("crew")}<select name="character" id="roll-crew-options" size="5"></select></label>
     <small id="roll-crew-status" class="muted" role="status" hidden></small>`,async ()=>{
@@ -246,7 +247,7 @@ async function pickRollCharacter() {
       return false;
     }
     const selected=await readRecord("crew",select.value);
-    if(!selected||!visibleCrewMember(selected)){formError("nothing");return false;}
+    if(!selected||!visibleCrewMember(selected)||!matchesActivePlayset(selected.playset)){formError("nothing");return false;}
     current=selected;
     renderDice();
   },`<button type="button" id="unlinked-rolls">${t("noRollCharacter")}</button>`,"rollSelected");
@@ -258,7 +259,7 @@ async function pickRollCharacter() {
     const selected=filter?(exact.length===1?exact[0].id:rows.length===1?rows[0].id:""):
       (rows.find(c=>c.id===current?.id)?.id??(rows.length===1?rows[0].id:""));
     select.innerHTML=`<option value="" disabled ${selected?"":"selected"}>${t(rows.length?"pickRollResult":"nothing")}</option>`+
-      rows.map(c=>option(c.id,`${nameOf(c)} · ${bi(classes[c.role].name)}`,selected)).join("");
+      rows.map(c=>option(c.id,`${nameOf(c)} · ${characterClassName(c)}`,selected)).join("");
     select.disabled=!rows.length;
     status.textContent=next?t("moreRollResults"):"";
     status.hidden=!next;
@@ -266,7 +267,7 @@ async function pickRollCharacter() {
   }
   async function refresh(filter) {
     const id=++revision;
-    const found=await readPage(null,filter,"");
+    const found=await readPage(null,filter,"",playsetIds);
     if(id!==revision||!queryInput.isConnected||!modal.open||query()!==filter)return false;
     showResults(found,filter);
     return true;

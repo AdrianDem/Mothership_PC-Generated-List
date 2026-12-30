@@ -26,7 +26,8 @@ const modes=["normal","advantage","disadvantage"];
 const modeOptions=mode=>modes.map(key=>option(key,key,mode)).join("");
 const poolDice=[4,5,6,8,10,12,20,100];
 const classOptions=key=>bilingualOptions(Object.entries(classes).map(([id,value])=>[id,value.name]),key);
-let mainView="home", tab="sheet", current=null, crewPage=[null], nextPage=null, search="", statusFilter="";
+let mainView="home", tab="sheet", current=null, search="", statusFilter="";
+const crewPages=new Map();
 let listRequest=0, searchTimer, noticeTimer, catalogQuery="", freeRolls=[], diceMode="normal", diceForm="1d100";
 const main=$("#main"), modal=$("#dialog");
 const mobileWidth=matchMedia("(max-width:760px)");
@@ -77,7 +78,7 @@ function render({top=false}={}) {
   menuScrim.setAttribute("aria-label",t("closeMobileMenu"));
   sideControls.setAttribute("aria-label",t("mobileMenu"));
   $("#nav").setAttribute("aria-label",language==="ru"?"Разделы":"Sections");
-  $("#nav").innerHTML=["home","crew","dice","maps","reference","knowledge",...(appMode==="gm"?["gm"]:[]),"settings"].map(key=>button(key,"nav",key,"",
+  $("#nav").innerHTML=["home","crew","dice","maps","reference","knowledge","playsets",...(appMode==="gm"?["gm"]:[]),"settings"].map(key=>button(key,"nav",key,"",
     (mainView===key||(key==="crew"&&mainView==="profile"))?'aria-current="page"':"")).join("");
   $("#locale").innerHTML=["ru","en"].map(key=>button(key.toUpperCase(),"locale",key,"",`aria-pressed="${key===language}"`)).join("");
   if (mainView==="home") renderHome();
@@ -87,6 +88,7 @@ function render({top=false}={}) {
   if (mainView==="maps") renderMaps();
   if (mainView==="reference") renderReference();
   if (mainView==="knowledge") renderKnowledge();
+  if (mainView==="playsets") renderPlaysets();
   if (mainView==="settings") renderSettings();
   if (mainView==="gm"&&appMode==="gm") renderGm();
   if (top) window.scrollTo(0,0);
@@ -94,11 +96,12 @@ function render({top=false}={}) {
 
 function renderCrew() {
   main.innerHTML=`<section class="hero orbit"><span class="eyebrow">${t("offline")}</span><h1>${t("crew")}</h1><p>${t(folderSupported?"introDesktop":"intro")}</p>
+    ${activePlayset?`<p><strong dir="auto">${esc(activePlayset.name)}</strong> · ${t("playsetHelp")}</p>`:""}
     <div class="creation-modes">${[["guided","new","guidedModeHelp"],["manual","custom","manualModeHelp"],["random","quick","quickModeHelp"]].map(([label,action,help])=>
       `<div>${button(label,action,"",action==="new"?"primary":"",`aria-describedby="${help}"`)}<p id="${help}">${t(help)}</p></div>`).join("")}</div></section>
     <section class="panel"><div class="toolbar"><input id="crew-search" type="search" aria-label="${t("search")}" placeholder="${t("search")}" value="${esc(search)}">
     <select id="crew-filter" aria-label="${t("status")}">${option("","all",statusFilter)}${statuses.map(key=>option(key,key,statusFilter)).join("")}</select></div>
-    <div id="crew-results" aria-live="polite">${t("loading")}</div></section>
+    <div id="crew-results" class="playset-groups" aria-live="polite">${t("loading")}</div></section>
     <div class="actions">${button("import","import")}${button("backup","backup")}</div>`;
   loadCrew();
 }
@@ -112,17 +115,26 @@ async function loadCrew() {
   if (!area) return;
   const token=++listRequest;
   try {
-    const {rows,next}=await readPage(crewPage.at(-1),search.trim().toLowerCase(),statusFilter);
+    const groups=await Promise.all(playsetGroups().map(async group=>{
+      if(!crewPages.has(group.key))crewPages.set(group.key,{starts:[null],next:null});
+      const state=crewPages.get(group.key);
+      const page=await readPage(state.starts.at(-1),search,statusFilter,[group.id]);
+      return {...group,...page,state};
+    }));
     if (token!==listRequest || !area.isConnected) return;
-    nextPage=next;
-    const paging=next||crewPage.length>1;
-    const cards=rows.map(c=>`<div class="row crew-row"><button type="button" class="crew-open" data-action="open" data-value="${esc(c.id)}">
+    area.innerHTML=groups.map(group=>{
+      const {key,name,rows,next,state}=group;
+      state.next=next;
+      const page=state.starts.length,paging=next||page>1;
+      const cards=rows.map(c=>`<div class="row crew-row"><button type="button" class="crew-open" data-action="open" data-value="${esc(c.id)}">
       ${avatar(c)}<span class="rowText"><strong>${esc(nameOf(c))}</strong>
-      <small>${bi(classes[c.role].name)} · ${t(c.status)} · ${t("score")} ${c.score}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</small></span><span aria-hidden="true">↗</span></button>
+      <small>${esc(characterClassName(c))} · ${t(c.status)} · ${t("score")} ${c.score}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</small></span><span aria-hidden="true">↗</span></button>
       ${button("⋯","crewMenu",c.id,"crew-menu-trigger",`aria-label="${esc(t("crewActions")+": "+nameOf(c))}" aria-haspopup="menu" aria-expanded="false"`)}</div>`).join("");
-    area.innerHTML=(cards?`<div class="crew-list">${cards}</div>`:`<div class="empty"><h2>${t(search||statusFilter||paging?"nothing":"empty")}</h2></div>`)+
-      (paging?`<div class="title-line" style="margin-top:12px">${button("prev","prev","","",crewPage.length<=1?"disabled":"")}
-      <span class="muted">${t("page")} ${crewPage.length}</span>${button("next","next","","",next?"":"disabled")}</div>`:"");
+      return `<section data-playset-group="${key}">${activePlayset?`<h2 dir="auto">${esc(name)}</h2>`:""}
+        ${cards?`<div class="crew-list">${cards}</div>`:`<div class="empty"><p>${t(search||statusFilter||paging?"nothing":"empty")}</p></div>`}
+        ${paging?`<div class="title-line" style="margin-top:12px">${button("prev","prev",key,"",page<=1?"disabled":"")}
+        <span class="muted">${t("page")} ${page}</span>${button("next","next",key,"",next?"":"disabled")}</div>`:""}</section>`;
+    }).join("");
   } catch(error) {
     if (area.isConnected) area.textContent=t("storageError");
     report(error);
@@ -143,7 +155,8 @@ function renderProfile() {
   const identity=[Number.isInteger(c.age)?`${t("age")} · ${c.age}`:"",characterGenderLabel(c),characterPronouns(c)].filter(Boolean).join(" · ");
   main.innerHTML=`<div class="title-line">${button("← "+t("back"),"nav","crew")}<span class="eyebrow">${t("savedHere")}</span></div>
     <section class="hero"><div class="profile-head actions">${avatar(c,true)}
-  <div><p class="eyebrow">${bi(classes[c.role].name)} · ${t(c.status)}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</p><h1>${c.honorific?`<span class="character-honorific">${esc(c.honorific)}</span> `:""}${esc(nameOf(c))}</h1>${identity?`<p>${esc(identity)}</p>`:""}</div></div>
+  <div><p class="eyebrow">${esc(characterClassName(c))} · ${t(c.status)}${c.controller==="gm"?` · ${t("gmCharacterTag")}`:""}</p><h1>${c.honorific?`<span class="character-honorific">${esc(c.honorific)}</span> `:""}${esc(nameOf(c))}</h1>${identity?`<p>${esc(identity)}</p>`:""}</div></div>
+  ${c.playset?`<p>${t("playset")} · <strong dir="auto">${esc(c.playset.name)}</strong></p><div class="actions">${button("playsetSavePdf","playsetSave",c.playset.id)}</div>`:""}
   <div class="actions">${button("edit","edit")}${button("export","export")}${button("downloadPdf","pdf","","primary")}${button("print","print")}${button("portraitCreate","editPortrait")}${button("portrait","portrait")}</div></section>
     ${questPatchProfile(c)}<div class="tabs" aria-label="${t("sheet")}">${["sheet","gear","implants","skills","journal"].map(key=>button(key,"tab",key,"",`aria-pressed="${key===tab}"`)).join("")}</div>`;
   if(tab==="sheet") renderSheet(c);
@@ -224,7 +237,7 @@ function renderDice() {
   const rows=current?.history||freeRolls;
   main.innerHTML=`<section class="hero"><h1>${t("dice")}</h1>
     <div class="actions"><strong>${current?esc(nameOf(current)):t("noRollCharacter")}</strong>${button("chooseRollCharacter","rollCharacter")}</div></section>
-    ${panel("rollTypes",rollMenu())}<section class="panel"><form id="dice-form"><div class="grid">${input("expression",diceForm,"text","required maxlength=120")}
+    <div id="playset-dice-section" hidden></div>${panel("rollTypes",rollMenu())}<section class="panel"><form id="dice-form"><div class="grid">${input("expression",diceForm,"text","required maxlength=120")}
     <label>${t("modifier")}<select name="mode">${modeOptions(diceMode)}</select></label></div>
     <div class="actions">${["1d5","1d10","1d20","1d100","2d10","6d10"].map(value=>button(value,"preset",value)).join("")}
     <button class="primary">${t("roll")}</button></div>
@@ -236,6 +249,7 @@ function renderDice() {
         <div id="dice-pool-error" class="muted" role="status" hidden></div>
       </form>
     </details></section><div id="free-history">${panel("history",history(rows))}</div>`;
+  renderPlaysetRolls();
 }
 function resultBox(row) {
   const panic=row.label==="panic";

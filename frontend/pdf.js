@@ -2,7 +2,7 @@ function characterPdfSections(c) {
   const values=(rows)=>rows.filter(([,value])=>value!==""&&value!==undefined).map(([key,value])=>t(key)+" · "+value);
   return [
     {title:t("details"),lines:values([["player",c.player],["honorific",c.honorific],["pronouns",characterPronouns(c)],["age",c.age??""],
-      ["gender",characterGenderLabel(c)],["score",c.score]])},
+      ["gender",characterGenderLabel(c)],["playset",c.playset?.name],["score",c.score]])},
     {title:t("stats"),grid:values(attributes.slice(0,4).map(key=>[key,c.stats[key]]))},
     {title:t("saves"),grid:values(attributes.slice(4).map(key=>[key,c.stats[key]]))},
     {title:t("numbers"),grid:values([["health",c.health+"/"+c.maxHealth],["wounds",c.wounds+"/"+c.maxWounds],
@@ -90,7 +90,7 @@ function buildCharacterPdf(c) {
   }
   const headerWidth=bodyWidth-(portraitSize?65:0);
   for(const line of wrap(nameOf(c),26,headerWidth)){room(32);textAt(line,26,margin,y+18);y+=32;}
-  textAt(bi(classes[c.role].name)+" · "+t(c.status),11,margin,y,muted);
+  textAt(characterClassName(c)+" · "+t(c.status),11,margin,y,muted);
   y=Math.max(y+27,123);
   for(const section of characterPdfSections(c)){
     const lines=section.lines?.filter(Boolean);

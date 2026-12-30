@@ -11,6 +11,7 @@ Object.assign(words,{
 });
 let gmSection="tools";
 let patchDb;
+let patchPlaysets;
 function openPatchDb() {
   patchDb??=new Promise((resolve,reject)=>{
     const request=indexedDB.open("flight-ledger-quest-patches",1);
@@ -30,14 +31,32 @@ async function questPatchIO(method,value) {
     tx.onerror=()=>reject(tx.error);
   });
 }
+
+function questPatchPlaysetRefs() {
+  patchPlaysets??=openPatchDb().then(base=>new Promise((resolve,reject)=>{
+    const request=base.transaction("patches").objectStore("patches").openCursor();
+    const sources=new Map();
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+      const cursor=request.result;
+      if(!cursor){resolve([...sources.values()]);return;}
+      const playset=normalizePlayset(cursor.value.playset);
+      if(playset)sources.set(playset.id,playset);
+      cursor.continue();
+    };
+  })).catch(error=>{patchPlaysets=null;throw error;});
+  return patchPlaysets;
+}
+
 function normalizeQuestPatches(list) {
   if(!Array.isArray(list))return [];
   const found=new Map();
   for(const entry of list){
     if(!entry||typeof entry.id!=="string"||!/^[a-z0-9-]{16,64}$/i.test(entry.id))continue;
     const name=str(entry.name,100).trim(),desc=str(entry.desc,1200);
+    const playset=normalizePlayset(entry.playset);
     if(name&&!found.has(entry.id))found.set(entry.id,{id:entry.id,name,desc,
-      image:validImage(entry.image)&&entry.image.length<=160000?entry.image:""});
+      image:validImage(entry.image)&&entry.image.length<=160000?entry.image:"",...(playset?{playset}:{})});
   }
   return [...found.values()];
 }
@@ -58,19 +77,22 @@ function gmSections() {
 }
 
 function showQuestPatches() {
-  main.innerHTML=gmSections()+`<section class="panel"><h1>${t("questPatches")}</h1>
-    <p>${t("questPatchHelp")}</p>${button("questPatchCreate","questPatchCreate","","primary")}
-    <div id="quest-library" class="quest-patch-list" aria-live="polite"></div></section>`;
+  main.innerHTML=gmSections()+`<section class="panel"><h1>${t("questPatches")}</h1><p>${t("questPatchHelp")}</p>
+    <div class="actions">${button("questPatchCreate","questPatchCreate","","primary")}</div>
+    <div id="quest-library" class="playset-groups" aria-live="polite">${t("loading")}</div></section>`;
   const target=$("#quest-library");
   questPatchIO("getAll").then(patches=>{
     if(!target.isConnected)return;
-    target.innerHTML=patches.map(patch=>`<div>${questPatchTile(patch)}<div class="actions">
-      ${button("questPatchAward","questPatchAward",patch.id)}${button("questPatchShare","questPatchShare",patch.id)}</div></div>`).join("")
-      ||`<p>${t("questPatchEmpty")}</p>`;
-  }).catch(report);
+    target.innerHTML=renderPlaysetCollection(patches,"quest-patch-list","questPatchEmpty",patch=>`<div>${questPatchTile(patch)}<div class="actions">
+      ${button("questPatchAward","questPatchAward",patch.id)}${button("questPatchShare","questPatchShare",patch.id)}</div></div>`);
+  }).catch(error=>{
+    if(target.isConnected)target.textContent=t("storageError");
+    report(error);
+  });
 }
 function editQuestPatch() {
-  modalForm(t("questPatchCreate"),`${input("name","","text","required maxlength=100")}
+  const playset=activePlayset;
+  modalForm(t("questPatchCreate"),`${playset?`<p>${t("playset")} · <strong dir="auto">${esc(playset.name)}</strong></p>`:""}${input("name","","text","required maxlength=100")}
     ${textarea("desc","")}<label>${t("questPatchImage")}<input type="file" name="patchImage"
       accept="image/png,image/jpeg,image/gif,image/webp,image/avif"></label>`,async data=>{
     const name=String(data.get("name")).trim();
@@ -86,7 +108,8 @@ function editQuestPatch() {
       }
       catch {formError("mapImageError");return false;}
     }
-    await questPatchIO("put",{id:uuid(),name,desc:str(data.get("desc"),1200).trim(),image});
+    await questPatchIO("put",{id:uuid(),name,desc:str(data.get("desc"),1200).trim(),image,...(playset?{playset}:{})});
+    if(playset)patchPlaysets=null;
     showQuestPatches();
   });
 }
@@ -98,7 +121,7 @@ function addAward(c,patch) {
 async function selectPatchRecipients(id) {
   const patch=await questPatchIO("get",id);
   if(!patch)return;
-  const crew=(await readAllRecords("listing")).filter(c=>c.controller!=="gm");
+  const crew=(await readAllRecords("listing")).filter(c=>c.controller!=="gm"&&matchesActivePlayset(c.playset));
   if(!crew.length){notify("questPatchNoCrew");return;}
   modalForm(t("questPatchAward"),questPatchTile(patch)+`<div class="grid">${crew.map(c=>
     `<label class="check"><input type="checkbox" name="recipient" value="${esc(c.id)}"><span>${esc(nameOf(c))}</span></label>`).join("")}</div>`,async data=>{

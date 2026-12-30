@@ -141,11 +141,14 @@ function chooseGmMapPet() {
 }
 
 function generateGmCharacter() {
-  modalForm(t("gmCharacter"),`<label>${t("role")}<select name="role">${option("","gmRandom","")}${classOptions("")}</select></label>
+  const playset=activePlayset;
+  modalForm(t("gmCharacter"),`${playset?`<p>${t("playset")} · <strong dir="auto">${esc(playset.name)}</strong></p>`:""}
+    <label>${t("role")}<select name="role">${option("","gmRandom","")}${classOptions("")}</select></label>
     ${input("gmCharacterName","","text","maxlength=120")}`,async data=>{
     const selected=data.get("role");
     const role=classKeys.includes(selected)?selected:pick(classKeys);
     const record=draftCharacter(role,pick(attributes.slice(0,4)));
+    if(playset)record.playset={...playset};
     record.name=String(data.get("gmCharacterName")).trim();
     if(!record.name)record.generatedName=generateName();
     record.controller="gm";
